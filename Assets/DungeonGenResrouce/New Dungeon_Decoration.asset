@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f948bb098195d749ac979ca8ee27d7a, type: 3}
+  m_Name: New Dungeon_Decoration
+  m_EditorClassIdentifier: Assembly-CSharp::DungeonDecoration
+  useDecorationsInTransitions: 1
+  excludeOverlappingDecorations: 1
+  useDegenerateMainMeshes: 1
+  useDegenerateTransitionMeshes: 0
+  mainProbability: 10
+  mainDecorations:
+  - decorationObject: {fileID: 6819962056721478856, guid: 6b03fd5ce97ca2449b3b9a92cfce1ec5, type: 3}
+    parentCluster: 0
+    spawnProbability: 1.07
+    deltaProbability: 1.07
+    deltaH: 0.88
+    useRandomRotation: 0
+    rotation: 0
+  - decorationObject: {fileID: 919132149155446097, guid: 72265316621dece4681e00919261da6e, type: 3}
+    parentCluster: 0
+    spawnProbability: 3.04
+    deltaProbability: 1.9699999
+    deltaH: 0.64
+    useRandomRotation: 0
+    rotation: 0
+  - decorationObject: {fileID: 1418860561918544383, guid: 21440718d3f07344e841a649af5745d8, type: 3}
+    parentCluster: 0
+    spawnProbability: 5.75
+    deltaProbability: 2.71
+    deltaH: 1.39
+    useRandomRotation: 0
+    rotation: 0
+  - decorationObject: {fileID: 5514129879276577408, guid: b2981534d2ac4244fafb153e0cb4c9c2, type: 3}
+    parentCluster: 0
+    spawnProbability: 9.67
+    deltaProbability: 3.92
+    deltaH: 0.27
+    useRandomRotation: 0
+    rotation: 0
+  mainClusters:
+  - material: {fileID: 6271573414225017425, guid: 44f3430c585c6514985b591c28e05a78, type: 3}
+    blueprint: {fileID: -927199367670048503, guid: cafa664a6e5aee045b3eb6c93d984b27, type: 3}
+    clusterSize: 4
+  transitionsProbability: 10
+  transitionsDecorations:
+  - decorationObject: {fileID: 919132149155446097, guid: 5833e680dc0f7ae47aec6b4286570484, type: 3}
+    parentCluster: 0
+    spawnProbability: 0
+    deltaProbability: 0
+    deltaH: 0
+    useRandomRotation: 0
+    rotation: 0
+  - decorationObject: {fileID: -927199367670048503, guid: aee2e7ca6d252804ba692f0a45c38105, type: 3}
+    parentCluster: 0
+    spawnProbability: 0
+    deltaProbability: 0
+    deltaH: 0
+    useRandomRotation: 0
+    rotation: 0
+  transitionsClusters:
+  - material: {fileID: 0}
+    blueprint: {fileID: 0}
+    clusterSize: 2

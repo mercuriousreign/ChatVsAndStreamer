@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Opens a quiz when a player gets close to the door or touches it.
-/// The question and answers come from the latest !quiz message parsed by StreamerBotListener.
+/// The question is a random one saved in the Quiz Maker. A live !quiz message is used only when that list is empty.
 /// A correct answer swings the door open. Number keys 1-9 pick an answer.
 /// </summary>
 public class QuizDoor : MonoBehaviour
@@ -291,8 +291,14 @@ public class QuizDoor : MonoBehaviour
 		EnsureCanvas();
 		canvasRoot.SetActive(true);
 		quizVisible = true;
-		StreamerBotListener source = ActiveListener();
-		FillQuiz(source != null ? source.CurrentQuiz : null);
+		QuizPrompt quiz = QuizBank.PickRandom();
+		if (quiz == null)
+		{
+			StreamerBotListener source = ActiveListener();
+			if (source != null)
+				quiz = source.CurrentQuiz;
+		}
+		FillQuiz(quiz);
 		Camera view = ActiveCamera();
 		if (canvasRoot.GetComponent<Canvas>().worldCamera == null)
 			canvasRoot.GetComponent<Canvas>().worldCamera = view;
@@ -317,7 +323,7 @@ public class QuizDoor : MonoBehaviour
 		if (quiz == null)
 		{
 			SetQuestion("The door is locked.");
-			SetStatus("Waiting for chat.\n!quiz What is 2+2?|4|3|5|22|0");
+			SetStatus("No saved questions yet.\nOpen Quiz Questions from the main menu.");
 			return;
 		}
 

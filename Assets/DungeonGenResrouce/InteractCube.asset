@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b95ea70aabca215429637814e4549135, type: 3}
+  m_Name: InteractCube
+  m_EditorClassIdentifier: Assembly-CSharp::DungeonInteractables
+  globalProbability: 10
+  interactables:
+  - decorationObject: {fileID: 3842556922063263640, guid: 2aebca7202b359240b2a73e3d8841bc9, type: 3}
+    parentCluster: 0
+    spawnProbability: 0
+    deltaProbability: 0
+    deltaH: 0
+    useRandomRotation: 0
+    rotation: 0
+  - decorationObject: {fileID: 4349624569028288394, guid: c8d377b226c3fdc499db3020ff84d4e6, type: 3}
+    parentCluster: 0
+    spawnProbability: 0
+    deltaProbability: 0
+    deltaH: 0
+    useRandomRotation: 1
+    rotation: 0
