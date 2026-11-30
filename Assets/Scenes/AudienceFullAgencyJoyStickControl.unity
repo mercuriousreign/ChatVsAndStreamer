@@ -4436,7 +4436,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoatControllerKB
   rb: {fileID: 1174609149}
-  maxaccel: 3.5
+  maxaccel: 12
   maxturn: 10
   power: 1
   move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
@@ -5994,6 +5994,7 @@ GameObject:
   - component: {fileID: 1461963866}
   - component: {fileID: 1461963865}
   - component: {fileID: 1461963864}
+  - component: {fileID: 1461963867}
   m_Layer: 0
   m_Name: Dungeon Generation
   m_TagString: Untagged
@@ -6041,6 +6042,26 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d94dc9ed7c03e79408121aa93c2e1266, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MeshBuilder
+--- !u!114 &1461963867
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1461963863}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7e4c19a0d2f4a6e8c1b3d5f7a9e0246, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::QuizDoorPlacer
+  quizDoorPrefab: {fileID: 100001, guid: c4e8a1b27d9f4c0e8a6b5d4c3e2f1a09, type: 3}
+  listener: {fileID: 0}
+  spawnDelaySeconds: 25
+  skipFirstExits: 1
+  heightOffset: 0
+  yawOffset: 0
+  doorScale: 1
+  placeAtEntrances: 0
 --- !u!4 &1461963866
 Transform:
   m_ObjectHideFlags: 0

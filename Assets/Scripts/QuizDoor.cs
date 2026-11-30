@@ -181,7 +181,9 @@ public class QuizDoor : MonoBehaviour
 
 	void LateUpdate()
 	{
-		if (freezePlayerWhileOpen && quizVisible && !solved && heldBody != null)
+		// Only hold the boat when a real solvable quiz is on screen.
+		// Locked/empty doors used to zero velocity forever and felt like the boat was stuck.
+		if (freezePlayerWhileOpen && quizVisible && !solved && heldBody != null && showing != null)
 		{
 			heldBody.linearVelocity = Vector3.zero;
 			heldBody.angularVelocity = Vector3.zero;
@@ -299,6 +301,11 @@ public class QuizDoor : MonoBehaviour
 				quiz = source.CurrentQuiz;
 		}
 		FillQuiz(quiz);
+
+		// Do not pin the boat on empty/locked doors — there is nothing to answer.
+		if (showing == null && freezePlayerWhileOpen)
+			heldBody = null;
+
 		Camera view = ActiveCamera();
 		if (canvasRoot.GetComponent<Canvas>().worldCamera == null)
 			canvasRoot.GetComponent<Canvas>().worldCamera = view;

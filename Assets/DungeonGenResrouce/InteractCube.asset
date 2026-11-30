@@ -12,19 +12,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b95ea70aabca215429637814e4549135, type: 3}
   m_Name: InteractCube
   m_EditorClassIdentifier: Assembly-CSharp::DungeonInteractables
-  globalProbability: 10
+  globalProbability: 6
   interactables:
   - decorationObject: {fileID: 3842556922063263640, guid: 2aebca7202b359240b2a73e3d8841bc9, type: 3}
     parentCluster: 0
-    spawnProbability: 0
-    deltaProbability: 0
-    deltaH: 0
+    spawnProbability: 70
+    deltaProbability: 70
+    deltaH: 0.5
     useRandomRotation: 0
     rotation: 0
   - decorationObject: {fileID: 4349624569028288394, guid: c8d377b226c3fdc499db3020ff84d4e6, type: 3}
     parentCluster: 0
-    spawnProbability: 0
-    deltaProbability: 0
-    deltaH: 0
+    spawnProbability: 100
+    deltaProbability: 30
+    deltaH: 0.5
     useRandomRotation: 1
     rotation: 0

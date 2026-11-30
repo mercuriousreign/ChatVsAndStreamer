@@ -12,12 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b95ea70aabca215429637814e4549135, type: 3}
   m_Name: Wall
   m_EditorClassIdentifier: Assembly-CSharp::DungeonInteractables
-  globalProbability: 10
-  interactables:
-  - decorationObject: {fileID: 100001, guid: c4e8a1b27d9f4c0e8a6b5d4c3e2f1a09, type: 3}
-    parentCluster: 0
-    spawnProbability: 0
-    deltaProbability: 0
-    deltaH: 0
-    useRandomRotation: 0
-    rotation: 0
+  globalProbability: 0
+  interactables: []

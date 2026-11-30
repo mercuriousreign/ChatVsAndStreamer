@@ -23,15 +23,21 @@ public class BoatControllerKB : MonoBehaviour
         jump.action.Disable();
     }
 
+    Vector2 moveInput;
+
     void Update()
     {
         if (jump.action.WasPressedThisFrame())
             power = !power;
 
-        if (!power)
+        moveInput = power ? move.action.ReadValue<Vector2>() : Vector2.zero;
+    }
+
+    void FixedUpdate()
+    {
+        if (!power || rb == null)
             return;
 
-        Vector2 moveInput = move.action.ReadValue<Vector2>();
         rb.AddTorque(Vector3.up * (moveInput.x * maxturn), ForceMode.Acceleration);
         rb.AddRelativeForce(Vector3.forward * (moveInput.y * maxaccel), ForceMode.Acceleration);
     }

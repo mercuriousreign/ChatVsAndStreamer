@@ -28,6 +28,12 @@ public class GenerateLevel : MonoBehaviour
             int randomlocationX = (int)Random.Range(0, size.x); 
             int randomlocationY = (int)Random.Range(0, size.y);
             GameObject placed = Instantiate(rocks[randomrock], new Vector3(randomlocationX, air, randomlocationY), Random.rotation);
+            Rigidbody rb = placed.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.isKinematic = false;
+                rb.useGravity = true;
+            }
             spawned.Add(placed);
             if (rocks[randomrock].name == "CubePoints")
             {
