@@ -58,7 +58,6 @@ public class BoatControllerKB : MonoBehaviour
     BoatVoteEffect voteEffect;
 
     // Chat state. accel is -1..1; turn is stored as -1..1 (chat sends 0..1 with 0.5 = straight).
-    bool chatPower;
     float chatAccel;
     float chatTurn;
     float chatAccelTime;
@@ -78,15 +77,18 @@ public class BoatControllerKB : MonoBehaviour
         chatTurnTime = Time.time;
     }
 
+    // Chat's !power drives the same engine switch as the Space key, like the VR lever did.
+    // Ignored while chat control is off (C key).
     public void SetChatPower(bool on)
     {
-        chatPower = on;
+        if (!chatControl)
+            return;
+        power = on;
     }
 
     public void ForcePowerOff()
     {
         power = false;
-        chatPower = false;
     }
 
     void Start()
@@ -174,7 +176,7 @@ public class BoatControllerKB : MonoBehaviour
         }
 
         // Keyboard and chat input add together, so both can steer at once.
-        bool chatActive = chatControl && chatPower;
+        bool chatActive = chatControl && power;
         Vector2 keyboardInput = power ? move.action.ReadValue<Vector2>() : Vector2.zero;
         Vector2 chatInput = chatActive ? new Vector2(chatTurn, chatAccel) : Vector2.zero;
         moveInput = new Vector2(

@@ -63,105 +63,111 @@ public class StreamerBotMovement : MonoBehaviour
         return voteEffect;
     }
 
-    // This method handles your incoming UDP string
+    // This method handles your incoming UDP string.
+    // The text is cleaned first (quotes, spaces, upper case) so "!Power ON" and "\"!power on\"" both work.
     public void ParseUDPMessage(string message)
-	{
-        Debug.Log(message);
-        string[] fragment = message.Split(" ");
-        // One-word messages (like !2) have no second fragment.
-        if (fragment.Length > 1)
-            Debug.Log(fragment[0] + " " + fragment[1]);
-        
-        if (message.StartsWith("!accel")){
-            //string number = message.Replace("accel:","").Trim().ToLower();
-            string number = fragment[1];
-            if (float.TryParse(number, out float result))
-            {
-                Debug.Log("success accel!"+ result.ToString());
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
 
-                // Keyboard boat first, so a missing VR control below can never block chat.
-                BoatControllerKB kb = ResolveKeyboardBoat();
-                if (kb != null)
-                    kb.SetChatAccel(result);
+        string clean = message.Trim().Trim('"', '\'').Trim().ToLowerInvariant();
+        string[] fragment = clean.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+        if (fragment.Length == 0)
+            return;
 
-                if (accelerator != null)
-                    accelerator.value = result;
-                if (joystick != null)
-                    joystick.value = new Vector2 (0, result);
-            }
-        }
+        string command = fragment[0].TrimStart('!');
+        string argument = fragment.Length > 1 ? fragment[1] : "";
 
-        if (message.StartsWith("!turn")){
-            //string number = message.Replace("turn:","").Trim().ToLower();
-            string number = fragment[1];
-            if (float.TryParse(number, out float result)) {
-                Debug.Log("success turn!" + result.ToString());
-                BoatControllerKB kb = ResolveKeyboardBoat();
-                if (kb != null)
-                    kb.SetChatTurn(result);
-
-                if (torque != null)
-                    torque.value = result;
-                if (boatwheel != null)
-                    boatwheel.value = result;
-            }
-            
-        }
-        if (message.StartsWith("!power"))
+        switch (command)
         {
-            string msg = fragment[1];
-            if (msg == "on")
-            {
-                BoatVoteEffect active = ResolveVoteEffect();
-                if (active != null && active.BlocksPowerOn)
-                    return;
-            }
-
-            BoatControllerKB kbBoat = ResolveKeyboardBoat();
-            if (kbBoat != null && (msg == "on" || msg == "off"))
-                kbBoat.SetChatPower(msg == "on");
-
-            if (onlever != null)
-            {
-                switch (msg)
+            case "accel":
+                if (TryParseNumber(argument, out float accel))
                 {
-                    case "on":
-                        onlever.value = true;
-                        break;
-                    case "off":
-                        onlever.value = false;
-                        break;
+                    Debug.Log("[StreamerBotMovement] chat accel " + accel);
+
+                    // Keyboard boat first, so a missing VR control below can never block chat.
+                    BoatControllerKB kb = ResolveKeyboardBoat();
+                    if (kb != null)
+                        kb.SetChatAccel(accel);
+
+                    if (accelerator != null)
+                        accelerator.value = accel;
+                    if (joystick != null)
+                        joystick.value = new Vector2(0, accel);
                 }
-            }
+                else
+                {
+                    Debug.LogWarning("[StreamerBotMovement] !accel needs a number from -1 to 1. Got: \"" + message + "\"");
+                }
+                break;
+
+            case "turn":
+                if (TryParseNumber(argument, out float turn))
+                {
+                    Debug.Log("[StreamerBotMovement] chat turn " + turn);
+                    BoatControllerKB kb = ResolveKeyboardBoat();
+                    if (kb != null)
+                        kb.SetChatTurn(turn);
+
+                    if (torque != null)
+                        torque.value = turn;
+                    if (boatwheel != null)
+                        boatwheel.value = turn;
+                }
+                else
+                {
+                    Debug.LogWarning("[StreamerBotMovement] !turn needs a number from 0 to 1. Got: \"" + message + "\"");
+                }
+                break;
+
+            case "power":
+                if (argument != "on" && argument != "off")
+                {
+                    Debug.LogWarning("[StreamerBotMovement] !power needs on or off. Got: \"" + message + "\"");
+                    break;
+                }
+
+                bool on = argument == "on";
+                if (on)
+                {
+                    BoatVoteEffect active = ResolveVoteEffect();
+                    if (active != null && active.BlocksPowerOn)
+                    {
+                        Debug.Log("[StreamerBotMovement] !power on ignored: the engine is cut by a vote.");
+                        break;
+                    }
+                }
+
+                BoatControllerKB kbBoat = ResolveKeyboardBoat();
+                if (kbBoat != null)
+                    kbBoat.SetChatPower(on);
+                else
+                    Debug.LogWarning("[StreamerBotMovement] !power " + argument + ": no active BoatControllerKB found.");
+
+                if (onlever != null)
+                    onlever.value = on;
+                break;
+
+            case "vote":
+                string effectName = fragment.Length > 1 ? string.Join("", fragment, 1, fragment.Length - 1) : "";
+                if (effectName == "kill")
+                {
+                    this.gameObject.SetActive(false);
+                    return;
+                }
+
+                BoatVoteEffect effect = ResolveVoteEffect();
+                if (effect != null)
+                    effect.Apply(effectName);
+                break;
         }
+    }
 
-
-        if (message.StartsWith("!vote")) {
-            string msg = message.Substring(5).Trim().ToLowerInvariant().Replace(" ", "");
-            if (msg == "kill")
-            {
-                this.gameObject.SetActive(false);
-                return;
-            }
-
-            BoatVoteEffect effect = ResolveVoteEffect();
-            if (effect != null)
-                effect.Apply(msg);
-        }
-
-		// if (message.StartsWith("jump")){
-		// 	rb.AddForce(Vector3.left * moveSpeed);
-		// 	//transform.Translate(Vector3.left * moveSpeed);
-		// 	//transform.Rotate(Vector3.left * moveSpeed);
-		// }
-        // // Check if the message is a movement command
-        // if (message.StartsWith("move:"))
-        // {
-        //     // Remove "move:" to get just the direction (e.g., "left", "right")
-        //     string direction = message.Replace("move:", "").Trim().ToLower();
-
-        //     ExecuteMovement(direction);
-        // }
+    static bool TryParseNumber(string text, out float value)
+    {
+        // Accept "0.5" and "0,5" whatever the computer's language setting is.
+        return float.TryParse(text.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out value);
     }
 
     private void ExecuteMovement(string direction)

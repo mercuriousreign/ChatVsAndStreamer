@@ -25,6 +25,8 @@ public class StreamerBotListener : MonoBehaviour
 	private int port = 11000;
 	private StreamerBotMovement movementScript;
 	private readonly ConcurrentQueue<string> pendingMessages = new();
+	// Written by the UDP thread, shown on screen by Update (UI can only be changed on the main thread).
+	private volatile string lastUdpText;
 
 	public QuizPrompt CurrentQuiz { get; private set; }
 	public event Action<QuizPrompt> QuizReceived;
@@ -69,6 +71,14 @@ public class StreamerBotListener : MonoBehaviour
 	{
 		if (Instance != this)
 			return;
+
+		string udpText = lastUdpText;
+		if (udpText != null)
+		{
+			lastUdpText = null;
+			if (StreamerBotMSG != null)
+				StreamerBotMSG.text = udpText;
+		}
 
 		while (pendingMessages.TryDequeue(out string message))
 		{
@@ -252,11 +262,11 @@ public class StreamerBotListener : MonoBehaviour
 			IPEndPoint remoteIp = new IPEndPoint(IPAddress.Any, port);
 			byte[] receivedBytes = udpClient.EndReceive(res, ref remoteIp);
 			string message = Encoding.UTF8.GetString(receivedBytes);
-			Debug.Log($"[StreamerBotListener] UDP from {remoteIp}: {message}");
-			if (StreamerBotMSG != null)
-				StreamerBotMSG.text = $"[StreamerBotListener] UDP from {remoteIp}: {message}";
-
+			// This runs on a background thread: no Unity objects (like the UI text) may be touched here.
+			// Queue the message first so a later problem can never drop it. Update shows the text.
 			pendingMessages.Enqueue(message);
+			lastUdpText = $"[StreamerBotListener] UDP from {remoteIp}: {message}";
+			Debug.Log(lastUdpText);
 		}
 		catch (ObjectDisposedException)
 		{

@@ -9,7 +9,7 @@ drives with the keyboard.
 
 | Command | Effect |
 |---|---|
-| `!power on` / `!power off` | Switches chat's drive on or off. Chat does nothing until `!power on`. |
+| `!power on` / `!power off` | Switches the boat's engine on or off. It is the same switch as the streamer's `Space` key. |
 | `!accel <-1 to 1>` | Forward and back. `1` is full ahead, `-1` is reverse. |
 | `!turn <0 to 1>` | Steering. `0.5` is straight, `0` is full left, `1` is full right. |
 | `!vote <effect>` | Timed boost or prank. See below. |
@@ -21,7 +21,13 @@ many seconds.
 ## How chat and streamer combine
 
 Streamer keys and chat input are added together for each axis and capped at full speed. Both can
-steer at once. Chat's drive works even when the streamer's engine (`Space`) is off.
+steer at once. The engine switch is shared: `!power off` stops the boat even if the streamer
+turned it on with `Space`, and `!power on` starts it. `!accel` and `!turn` have no effect while
+the engine is off. `!power` is ignored while chat control is off (`C`) or while an `enginecut`
+vote is active.
+
+Messages are cleaned before they are read, so `!Power ON`, extra spaces, and a message wrapped in
+quotes all work, and the leading `!` is optional. Numbers accept `0.5` or `0,5`.
 
 The streamer presses `C` to switch chat control on or off. The score text shows
 `Chat control: ON (C)` or `OFF`. Shift boost is for the streamer only.
@@ -70,4 +76,6 @@ echo -n "!accel 1" | nc -u -w1 127.0.0.1 11000
 ```
 
 The Console logs each message as `[StreamerBotListener] UDP from ...`. If the port is already in
-use, it logs `Could not bind port 11000`.
+use, it logs `Could not bind port 11000`. A command that is read but not understood logs a
+`[StreamerBotMovement]` warning with the message text, and a `!power` with no active keyboard
+boat logs `no active BoatControllerKB found`.
