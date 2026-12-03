@@ -75,6 +75,13 @@ public class DungeonGenerator : MonoBehaviour
     // Use it as deem necessary
     public event Action OnDungeonComplete;
 
+    // Called right after the MeshBuilder places an interactable, so game code can react to it.
+    public event Action<GameObject> OnInteractableSpawned;
+    public void RaiseInteractableSpawned(GameObject interactable)
+    {
+        OnInteractableSpawned?.Invoke(interactable);
+    }
+
     private ConcurrentQueue<Action> mainThreadQueue = new ConcurrentQueue<Action>();
     private int currentLoadedDungeonFragments = 0;
 

@@ -1,72 +1,133 @@
 # Win and Lose Conditions
 
-This describes how a round in the gameplay scene ends, and what does not end it.
-The main logic is in `Assets/Scripts/GenerateLevel.cs`.
+How a round ends in the gameplay scene (`AudienceFullAgencyJoyStickControl`).
+The logic is in `Assets/Scripts/GenerateLevel.cs`.
+
+There is no timer. Nothing ends the round because time ran out.
 
 ## Win
 
-The player wins when every green cube in the level has been collected.
+The player wins by collecting every green cube that `GenerateLevel` scatters.
 
-- Each green cube is a rock prefab named `CubePoints`. Spawning one increases the target
-  count (`toscore`) by 1.
-- A boat collects a cube by touching it. Collected cubes are destroyed and `toscore` drops by 1.
-- When `toscore` reaches 0, the game loads the `You Win` scene.
+- At the start of a round, `GenerateLevel` places exactly `cubesToScatter` green cubes
+  (`CubePoints`) on open dungeon floor. The default is **5**.
+- Touching a scattered cube collects it. The remaining count drops by 1.
+- A collected cube pops: its colliders turn off at once, it grows to 140%, then shrinks to
+  nothing over `collectPopSeconds` (default **0.2**), and is removed.
+- When the remaining count reaches 0, the game loads the `You Win` scene after the last cube's
+  pop finishes.
+- Green cubes that the dungeon places by itself (from `InteractCube.asset`) are removed as soon
+  as they appear. They never score and cannot be collected.
 
 The HUD shows the remaining count as `Green cubes to get is N`.
+
+The cubes go only into the rooms that exist when the dungeon finishes loading (the first
+`roomsToLoadAtStart` rooms), at least 6 tiles away from the boat's start point.
+
+If the open floor is too small for all the cubes, the game logs a warning
+(`Only N of M cubes fit on the open floor.`) and the win target is the number that did fit.
+When placing is done, the Console shows
+`[GenerateLevel] Scattered N cubes, N red spheres, N rocks.`
 
 ## Lose
 
 The player loses when their lives reach 0.
 
-- The boat starts with `maxLives` lives (default **5**).
-- Touching a rock costs 1 life. A rock is any collider whose object name contains `SM_Rocks`.
-- Hits are rate-limited. After a hit, further hits are ignored for `rockHitCooldown` seconds
-  (default **1**). This stops one long contact from costing several lives.
+- The boat starts with `maxLives` lives. The default is **5**.
+- Touching a red sphere (`SphereEnemy`) costs 1 life.
+- After a hit, further hits are ignored for `enemyHitCooldown` seconds (default **1**). This stops
+  one long contact from costing several lives.
 - At 0 lives, the game loads the `You Lose` scene.
+- Rocks (`SM_Rocks`) are harmless. They are solid obstacles only.
 
 The HUD shows the remaining lives as `Lives: N`.
 
-Rock hits are handled in these boat scripts:
+### Where the red spheres come from
+
+- `GenerateLevel` places exactly `enemiesToScatter` red spheres (default **8**) on open floor, in
+  the same rooms as the cubes. It uses the prefab set in `enemyPrefab` (`SphereEnemy`).
+- Red spheres rest on the floor, stay in place, and are scaled by their room like the dungeon's
+  own placements.
+- The dungeon also places red spheres at random (`InteractCube.asset` rolls every floor tile).
+  Those are removed as soon as they appear, as long as `enemyPrefab` is set. Rooms that load
+  later therefore have no cubes or red spheres.
+- If `enemyPrefab` is empty, `GenerateLevel` places none and the dungeon's random spheres stay.
+
+`SphereEnemy` also has a `SceneChange` script. Its scene name is empty, so touching a sphere
+does not load a scene by itself. Only the lives rule applies.
+
+## What does not end the round
+
+- **Falling off the map.** If the boat drops `fallResetDepth` below the dungeon, it is placed back
+  at its spawn point. There is no life cost.
+- **Rocks.** Hitting a rock does nothing to lives or score.
+- **Vote effects.** Timed boosts and slowdowns from polls (`BoatVoteEffect`) do not change lives
+  or the win count.
+- **Quiz doors.** Opening a quiz door does not change lives or the win count.
+
+## Which boat scripts handle hits
 
 - `BoatControllerKB.cs` (keyboard boat, Boat2)
 - `BoatController.cs`
 - `BoatControlJoyStick.cs`
 
-Each one calls `GenerateLevel.RockHit()` on a rock collision and `GenerateLevel.Collect()` on a
-cube collision.
+On a collision, each script calls `GenerateLevel.Collect()` for a green cube or
+`GenerateLevel.EnemyHit()` for a red sphere. A boat without one of these scripts cannot collect
+cubes or lose lives.
 
-## What does not end the game
+Only an **enabled** controller reports hits. Boat2 carries all three scripts but only
+`BoatControllerKB` is enabled, so only it counts. Unity sends collision events to disabled
+scripts as well, so each script checks `enabled` first.
 
-- **Falling off the map.** If the boat drops `fallResetDepth` below the dungeon, it is placed
-  back at its spawn point. There is no life cost.
-- **Vote effects.** Timed boosts and slowdowns from polls (`BoatVoteEffect`) do not change lives
-  or the win count.
-- **Quiz doors.** Opening a quiz door does not change lives or the win count.
+## Required scene setup
+
+`GenerateLevel` is on the `GameManager` object, together with `StreamerBotListener`,
+`StreamerBotMovement`, and `ActivateAllDisplays`. `GameManager` must be active.
+
+If it is inactive, `GenerateLevel` never runs: no cubes or red spheres are placed, lives are not
+set, and `Collect()` and `EnemyHit()` ignore every hit. Chat votes and quiz doors also stop,
+because `StreamerBotListener` is off.
 
 ## After the round
 
-Both end scenes use the same screen (`EndScreenUI`):
+Both end scenes use `EndScreenUI`:
 
 | Scene | Result | Play Again | Main Menu |
 |---|---|---|---|
 | `You Win` | Win | `AudienceFullAgencyJoyStickControl` | `MainMenu` |
 | `You Lose` | Lose | `AudienceFullAgencyJoyStickControl` | `MainMenu` |
 
-Both scenes are enabled in Build Settings. Losing requires `You Lose` to be enabled there.
+Both scenes are enabled in Build Settings. `You Lose` must stay enabled for losing to work.
 
 ## Tuning
 
-These values are set on the `GenerateLevel` component in the Inspector:
+Set these on the `GenerateLevel` component in the Inspector:
 
 | Field | Default | Meaning |
 |---|---|---|
+| `cubesToScatter` | 5 | Green cubes placed at the start of a round; the win target |
+| `collectPopSeconds` | 0.2 | Length of the pop when a cube is collected |
+| `enemyPrefab` | `SphereEnemy` | Red sphere prefab; when set, the dungeon's random red spheres are removed |
+| `enemiesToScatter` | 8 | Red spheres placed at the start of a round |
 | `maxLives` | 5 | Lives at the start of a round |
-| `rockHitCooldown` | 1 | Seconds before another rock hit can cost a life |
-| `toscore` | (set at spawn) | Remaining green cubes; not edited by hand |
+| `enemyHitCooldown` | 1 | Seconds before another red-sphere hit can cost a life |
+| `loop` | 30 | Number of rocks scattered (loop + 1) |
+
+## Scenes without a dungeon
+
+The other gameplay scenes (`AudienceFullAgency`, `AudienceFullAgencyWheelJoyStick`) do not use the
+dungeon. They scatter rocks and cubes in an open arena. Each cube they spawn counts toward the win.
+`GenerateLevel` places no red spheres there, so lives only drop if a scene contains red spheres
+some other way.
 
 ## Known limits
 
-- Only the three boat scripts listed above handle rock and cube collisions. A boat without one
-  of them will not collect cubes or lose lives.
-- Rocks are matched by name (`SM_Rocks`) and cubes by name (`CubePoints`). Renaming those
-  prefabs breaks the rules until the code is updated.
+- Cubes are matched by the name `CubePoints` and red spheres by the name `SphereEnemy`. Renaming
+  those prefabs breaks the rules until the code is updated.
+- Removing the dungeon's own cubes and red spheres relies on
+  `DungeonGenerator.OnInteractableSpawned`, which `MeshBuilder` raises when it places an
+  interactable.
+- Cubes and red spheres are placed once, when the dungeon first finishes loading. Rooms that load
+  later get none.
+- The red sphere count is fixed by `enemiesToScatter`. It does not scale with room size, so
+  larger layouts feel emptier.

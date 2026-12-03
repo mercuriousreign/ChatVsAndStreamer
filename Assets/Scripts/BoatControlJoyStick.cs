@@ -57,13 +57,17 @@ public class BoatControlJoyStick : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
+        // Unity sends collision events to disabled scripts too; only the active controller should score.
+        if (!enabled || level == null)
+            return;
+
         if (collision.gameObject.name.Contains("CubePoints"))
         {
             level.Collect(collision.gameObject);
         }
-        else if (collision.gameObject.name.Contains("SM_Rocks"))
+        else if (collision.gameObject.name.Contains("SphereEnemy"))
         {
-            level.RockHit();
+            level.EnemyHit();
         }
     }
 

@@ -231,6 +231,7 @@ public class MeshBuilder : MonoBehaviour
                 interactable.transform.rotation = info.data[i].rotation;
             */
             interactable.transform.SetParent(cmc.chunkGameObject.transform, false);
+            DungeonGenerator.Instance.RaiseInteractableSpawned(interactable);
         }
     }
 

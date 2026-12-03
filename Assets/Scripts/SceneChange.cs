@@ -20,6 +20,11 @@ public class SceneChange : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
+        // An empty scene name means "do nothing on touch". SphereEnemy uses this: its hits cost
+        // a life in GenerateLevel instead of ending the game.
+        if (string.IsNullOrEmpty(scenename))
+            return;
+
         if (collision.gameObject.name == "Boat2") {
             SceneManager.LoadScene(scenename);
         }
