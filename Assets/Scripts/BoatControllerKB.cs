@@ -4,8 +4,8 @@ using UnityEngine.InputSystem;
 public class BoatControllerKB : MonoBehaviour
 {
     public Rigidbody rb;
-    public float maxaccel = 5f;
-    public float maxturn = 10f;
+    public float maxaccel = 40f;
+    public float maxturn = 25f;
     public bool power = false;
 
     [SerializeField] InputActionReference move;
@@ -33,28 +33,13 @@ public class BoatControllerKB : MonoBehaviour
         moveInput = power ? move.action.ReadValue<Vector2>() : Vector2.zero;
     }
 
-    //void FixedUpdate()
-    //{
-    //    if (!power || rb == null)
-    //        return;
-
-    //    rb.AddTorque(Vector3.up * (moveInput.x * maxturn), ForceMode.Acceleration);
-    //    rb.AddRelativeForce(Vector3.forward * (moveInput.y * maxaccel), ForceMode.Acceleration);
-    //}
-
-
+    // Forces go in FixedUpdate so thrust does not scale with frame rate; maxaccel/maxturn are tuned for that.
     void FixedUpdate()
     {
         if (!power || rb == null)
             return;
 
+        rb.AddTorque(Vector3.up * (moveInput.x * maxturn), ForceMode.Acceleration);
         rb.AddRelativeForce(Vector3.forward * (moveInput.y * maxaccel), ForceMode.Acceleration);
-
-        Vector3 ang = rb.angularVelocity;
-        ang.x = 0f;
-        ang.z = 0f;
-        ang.y = moveInput.x * 2f;
-        rb.angularVelocity = ang;
     }
-
 }

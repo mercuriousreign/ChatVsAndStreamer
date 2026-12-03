@@ -48,6 +48,11 @@ public class QuizDoorPlacer : MonoBehaviour
 		TrySubscribe();
 	}
 
+	void Start()
+	{
+		TrySubscribe();
+	}
+
 	void OnDisable()
 	{
 		if (pendingSpawn != null)
@@ -131,7 +136,9 @@ public class QuizDoorPlacer : MonoBehaviour
 		GameObject door = Instantiate(quizDoorPrefab);
 		door.name = $"QuizDoor_Site{fragment.dungeonOrder}_{label}";
 		door.transform.SetParent(fragment.mainObject.transform, false);
-		door.transform.localPosition = new Vector3(tile.x, heightOffset, tile.y);
+		// Access tiles are in pre-border map coordinates (which also carry a one-tile margin).
+		float borderOffset = fragment.useBorder ? fragment.chunkSize : 0f;
+		door.transform.localPosition = new Vector3(tile.x + borderOffset - 1f, heightOffset, tile.y + borderOffset - 1f);
 		door.transform.localRotation = Quaternion.Euler(0f, DirectionToYaw(direction) + yawOffset, 0f);
 		door.transform.localScale = Vector3.one * doorScale;
 

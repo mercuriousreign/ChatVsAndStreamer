@@ -62,8 +62,7 @@ public class BoatController : MonoBehaviour
     private void OnCollisionEnter(Collision collision)
     {
         if (collision.gameObject.name.Contains("CubePoints")) {
-            level.addscore();
-            Destroy(collision.gameObject);
+            level.Collect(collision.gameObject);
         }
     }
 

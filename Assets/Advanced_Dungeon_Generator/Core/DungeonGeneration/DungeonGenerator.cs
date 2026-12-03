@@ -40,6 +40,9 @@ public class DungeonGenerator : MonoBehaviour
     public bool usePrefabLoader = false;
     public GameObject loader;
 
+    // When set, only colliders on this body make Loaders load or hide rooms.
+    public Rigidbody loaderTarget;
+
     public List<int[,]> dungeonMaps;
     public List<DungeonFragment> dungeonFragments;
     public List<SegmentInformation> dungeonSegmentsInfo;
@@ -398,7 +401,8 @@ public class DungeonGenerator : MonoBehaviour
             for(int j = 0; j < dungeon.segments[i].rooms; j++)
             {
                 dungeonFragments[count].mainObject = new GameObject("Site " + count);
-                dungeonFragments[count].mainObject.transform.position = dungeonFragments[count].position;
+                dungeonFragments[count].mainObject.transform.SetParent(transform, false);
+                dungeonFragments[count].mainObject.transform.localPosition = dungeonFragments[count].position;
                 dungeonFragments[count].mainObject.isStatic = true;
                 dungeonFragments[count].mainObject.SetActive(false);
 

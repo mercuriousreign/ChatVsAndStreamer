@@ -156,7 +156,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!65 &73592379
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -2779,7 +2779,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!65 &671444501
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -4503,8 +4503,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoatControllerKB
   rb: {fileID: 1174609149}
-  maxaccel: 12
-  maxturn: 10
+  maxaccel: 40
+  maxturn: 25
   power: 1
   move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
@@ -5553,6 +5553,11 @@ MonoBehaviour:
   listener: {fileID: 1252654065}
   move: {fileID: 1252654064}
   spawned: []
+  boat: {fileID: 1174609149}
+  spawnClearance: 3
+  dropHeight: 2
+  boatSpawnHeight: 0.5
+  fallResetDepth: 30
 --- !u!4 &1252654063
 Transform:
   m_ObjectHideFlags: 0
@@ -7007,7 +7012,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!65 &1627420025
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -8277,7 +8282,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!65 &2015693415
 BoxCollider:
   m_ObjectHideFlags: 0
