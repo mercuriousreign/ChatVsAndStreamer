@@ -63,9 +63,10 @@ public class GenerateLevel : MonoBehaviour
         {
             if (boat != null)
             {
-                boat.isKinematic = true;
+                // Velocity must be cleared before the body becomes kinematic; Unity ignores it afterwards.
                 boat.linearVelocity = Vector3.zero;
                 boat.angularVelocity = Vector3.zero;
+                boat.isKinematic = true;
             }
         }
         else

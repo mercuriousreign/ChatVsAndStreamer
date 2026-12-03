@@ -6,6 +6,10 @@ public class BoatControllerKB : MonoBehaviour
     public Rigidbody rb;
     public float maxaccel = 40f;
     public float maxturn = 25f;
+    [Tooltip("Sideways thrust from A/D, so the boat can move left and right, not only turn.")]
+    public float maxstrafe = 30f;
+    [Tooltip("How quickly sideways sliding fades after you stop strafing. Higher = stops sooner.")]
+    public float lateralGrip = 4f;
     public bool power = false;
 
     [SerializeField] InputActionReference move;
@@ -39,7 +43,13 @@ public class BoatControllerKB : MonoBehaviour
         if (!power || rb == null)
             return;
 
+        // A/D turns the boat and also pushes it sideways; W/S drives forward and back.
         rb.AddTorque(Vector3.up * (moveInput.x * maxturn), ForceMode.Acceleration);
         rb.AddRelativeForce(Vector3.forward * (moveInput.y * maxaccel), ForceMode.Acceleration);
+        rb.AddRelativeForce(Vector3.right * (moveInput.x * maxstrafe), ForceMode.Acceleration);
+
+        // Sideways grip: bleed off lateral velocity so the boat stops drifting when input is released.
+        float lateralSpeed = Vector3.Dot(rb.linearVelocity, transform.right);
+        rb.AddForce(-transform.right * (lateralSpeed * lateralGrip), ForceMode.Acceleration);
     }
 }
