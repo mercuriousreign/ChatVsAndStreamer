@@ -8,6 +8,10 @@ public class DungeonLoader : MonoBehaviour
 
     private void OnTriggerExit(Collider collider)
     {
+        Rigidbody target = DungeonGenerator.Instance.loaderTarget;
+        if (target != null && collider.attachedRigidbody != target)
+            return;
+
         Charge(collider.transform.position);
     }
 

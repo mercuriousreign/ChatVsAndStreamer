@@ -30,14 +30,14 @@ MonoBehaviour:
     iterateExtra: 0
     extra: {fileID: 0}
     extraPos: {x: 0, y: 0, z: 0}
-    rooms: 1
+    rooms: 3
     shape: {fileID: 11400000, guid: 305661d0ba036ce49b8f4067f6f04840, type: 2}
     useBorder: 0
     borderSize: 0
     brushes:
     - {fileID: 11400000, guid: 198e635f89a6d7f4f9d07d6d5eccd505, type: 2}
-    - {fileID: 11400000, guid: 1645b3b849a9d414685e86d5c5b283ab, type: 2}
-    - {fileID: 11400000, guid: 45cca458dbaf7ad44aa626d6deca29d8, type: 2}
+    - {fileID: 11400000, guid: 6f5897c538864ab6b9da22acf4c28cc8, type: 2}
+    - {fileID: 11400000, guid: 5664ed680f524e64b6495302f4af4bd0, type: 2}
     useDecorations: 1
     decorations:
     - {fileID: 11400000, guid: fb118df5cc897454190276fd714e0d12, type: 2}

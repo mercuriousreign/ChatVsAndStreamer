@@ -59,8 +59,7 @@ public class BoatControlJoyStick : MonoBehaviour
     {
         if (collision.gameObject.name.Contains("CubePoints"))
         {
-            level.addscore();
-            Destroy(collision.gameObject);
+            level.Collect(collision.gameObject);
         }
     }
 
