@@ -23,7 +23,7 @@ MonoBehaviour:
     lacunarity: 2
   noiseProcessInfo:
     minFloorValue: 0.5
-    minStructureValue: 0.75
+    minStructureValue: 1
     minTilesToGenWalls: 20
     minTilesToGenRooms: 50
     failedRoomValue: 3

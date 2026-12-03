@@ -67,7 +67,7 @@ public class BoatControlJoyStick : MonoBehaviour
         }
         else if (collision.gameObject.name.Contains("SphereEnemy"))
         {
-            level.EnemyHit();
+            level.EnemyHit(collision);
         }
     }
 

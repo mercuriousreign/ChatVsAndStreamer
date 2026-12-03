@@ -69,7 +69,7 @@ public class BoatController : MonoBehaviour
             level.Collect(collision.gameObject);
         }
         else if (collision.gameObject.name.Contains("SphereEnemy")) {
-            level.EnemyHit();
+            level.EnemyHit(collision);
         }
     }
 

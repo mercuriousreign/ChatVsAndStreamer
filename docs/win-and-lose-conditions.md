@@ -39,6 +39,9 @@ The player loses when their lives reach 0.
 - Touching a red sphere (`SphereEnemy`) costs 1 life.
 - After a hit, further hits are ignored for `enemyHitCooldown` seconds (default **1**). This stops
   one long contact from costing several lives.
+- Each counted hit gives feedback: the boat flashes red for `hitFlashSeconds` (default **0.3**), a
+  short red burst appears where the boat touched the sphere, the lost heart pops, and
+  `enemyHitSound` plays if a clip is set. Hits ignored by the cooldown give no feedback.
 - At 0 lives, the game loads the `You Lose` scene.
 - Rocks (`SM_Rocks`) are harmless. They are solid obstacles only.
 
@@ -114,6 +117,9 @@ Set these on the `GenerateLevel` component in the Inspector:
 | `enemiesToScatter` | 8 | Red spheres placed at the start of a round |
 | `maxLives` | 5 | Lives at the start of a round |
 | `enemyHitCooldown` | 1 | Seconds before another red-sphere hit can cost a life |
+| `enemyHitSound` | empty | Sound on a counted hit. Empty means silent |
+| `hitBurstMaterial` | `Enemy` (red) | Material for the burst at the contact point |
+| `hitFlashColor`, `hitFlashSeconds` | red, 0.3 | Boat flash colour and length |
 | `loop` | 30 | Number of rocks scattered (loop + 1) |
 | `heartSprite` | `Assets/UI/HUD/HeartIcon.png` | Icon for one life (top-left) |
 | `diamondSprite` | `Assets/UI/HUD/CubeDiamondIcon.png` | Icon for one green cube (top-right) |

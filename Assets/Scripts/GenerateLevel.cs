@@ -68,6 +68,16 @@ public class GenerateLevel : MonoBehaviour
     [Tooltip("Seconds after a hit before another hit can cost a life, so one contact does not drain several lives.")]
     public float enemyHitCooldown = 1f;
 
+    [Header("Hit feedback")]
+    [Tooltip("Sound played when a red sphere costs a life. Leave empty for no sound.")]
+    public AudioClip enemyHitSound;
+    [Tooltip("Material for the burst at the contact point. Set to Enemy (red) so the burst matches the spheres.")]
+    public Material hitBurstMaterial;
+    [Tooltip("Colour the boat flashes when hit.")]
+    public Color hitFlashColor = new Color(1f, 0.25f, 0.25f, 1f);
+    [Tooltip("Seconds the boat stays flashed after a hit.")]
+    public float hitFlashSeconds = 0.3f;
+
     int lives;
     float nextEnemyHitTime;
     bool gameOver;
@@ -86,6 +96,10 @@ public class GenerateLevel : MonoBehaviour
     readonly List<Image> heartIcons = new List<Image>();
     readonly List<Image> diamondIcons = new List<Image>();
     Canvas hudCanvas;
+    AudioSource hitAudio;
+    const float HeartPopSeconds = 0.3f;
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    static readonly int ColorId = Shader.PropertyToID("_Color");
 
     struct FloorTile
     {
@@ -101,6 +115,11 @@ public class GenerateLevel : MonoBehaviour
             spawned = new List<GameObject>();
 
         lives = maxLives;
+
+        // 2D source for hit sounds, so the hit is heard the same wherever the boat is.
+        hitAudio = gameObject.AddComponent<AudioSource>();
+        hitAudio.playOnAwake = false;
+        hitAudio.spatialBlend = 0f;
 
         if (boat == null)
             boat = FindBoatRigidbody();
@@ -610,21 +629,105 @@ public class GenerateLevel : MonoBehaviour
     }
 
     // Called by any boat that touches a red sphere (SphereEnemy). The cooldown stops one contact
-    // from costing several lives.
-    public void EnemyHit()
+    // from costing several lives. The collision is used to place the burst where the boat touched.
+    public void EnemyHit(Collision collision)
     {
         if (gameOver || !isActiveAndEnabled || Time.time < nextEnemyHitTime)
             return;
 
         nextEnemyHitTime = Time.time + enemyHitCooldown;
         lives--;
+
+        Vector3 contact = collision.contactCount > 0 ? collision.GetContact(0).point : collision.transform.position;
+        PlayHitFeedback(contact);
+
         WriteScore();
+        // The heart that was just lost is the one at index `lives`.
+        if (lives >= 0 && lives < heartIcons.Count)
+            StartCoroutine(PopIcon(heartIcons[lives]));
 
         if (lives <= 0)
         {
             gameOver = true;
             SceneManager.LoadScene("You Lose");
         }
+    }
+
+    void PlayHitFeedback(Vector3 contact)
+    {
+        if (enemyHitSound != null && hitAudio != null)
+            hitAudio.PlayOneShot(enemyHitSound);
+
+        SpawnHitBurst(contact);
+
+        if (boat != null)
+            StartCoroutine(FlashBoat());
+    }
+
+    // A short red burst at the contact point. It removes itself after it finishes.
+    void SpawnHitBurst(Vector3 at)
+    {
+        GameObject burst = new GameObject("HitBurst");
+        burst.transform.position = at;
+
+        ParticleSystem ps = burst.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 0.4f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.2f, 0.45f);
+        main.maxParticles = 40;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)18) });
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.2f;
+
+        if (hitBurstMaterial != null)
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = hitBurstMaterial;
+
+        ps.Play();
+        Destroy(burst, 1f);
+    }
+
+    // Tints every renderer on the boat for a moment. The property block leaves the shared material alone.
+    IEnumerator FlashBoat()
+    {
+        Renderer[] renderers = boat.GetComponentsInChildren<Renderer>();
+        MaterialPropertyBlock block = new MaterialPropertyBlock();
+        block.SetColor(BaseColorId, hitFlashColor);
+        block.SetColor(ColorId, hitFlashColor);
+        foreach (Renderer r in renderers)
+            if (r != null) r.SetPropertyBlock(block);
+
+        yield return new WaitForSeconds(hitFlashSeconds);
+
+        foreach (Renderer r in renderers)
+            if (r != null) r.SetPropertyBlock(null);
+    }
+
+    // Briefly scales an icon up and back down.
+    IEnumerator PopIcon(Image icon)
+    {
+        RectTransform rt = icon.rectTransform;
+        for (float t = 0f; t < HeartPopSeconds; t += Time.deltaTime)
+        {
+            if (icon == null)
+                yield break;
+            float k = t / HeartPopSeconds;
+            rt.localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(k * Mathf.PI));
+            yield return null;
+        }
+        if (icon != null)
+            rt.localScale = Vector3.one;
     }
 
     public void SetVoteStatus(string label, float secondsRemaining)
