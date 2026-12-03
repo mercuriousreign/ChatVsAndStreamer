@@ -19,7 +19,9 @@ The player wins by collecting every green cube that `GenerateLevel` scatters.
 - Green cubes that the dungeon places by itself (from `InteractCube.asset`) are removed as soon
   as they appear. They never score and cannot be collected.
 
-The HUD shows the remaining count as `Green cubes to get is N`.
+Each green cube is drawn at the same scale as the room, like the red spheres. The HUD shows a
+top-right row of green diamonds, one per cube placed. Each diamond fills in when its cube is
+collected. The text line `Green cubes to get is N` is still shown.
 
 The cubes go only into the rooms that exist when the dungeon finishes loading (the first
 `roomsToLoadAtStart` rooms), at least 6 tiles away from the boat's start point.
@@ -40,7 +42,8 @@ The player loses when their lives reach 0.
 - At 0 lives, the game loads the `You Lose` scene.
 - Rocks (`SM_Rocks`) are harmless. They are solid obstacles only.
 
-The HUD shows the remaining lives as `Lives: N`.
+The HUD shows a top-left row of red hearts, one per life. A lost heart is faded. The text line
+`Lives: N` is still shown.
 
 ### Where the red spheres come from
 
@@ -112,6 +115,10 @@ Set these on the `GenerateLevel` component in the Inspector:
 | `maxLives` | 5 | Lives at the start of a round |
 | `enemyHitCooldown` | 1 | Seconds before another red-sphere hit can cost a life |
 | `loop` | 30 | Number of rocks scattered (loop + 1) |
+| `heartSprite` | `Assets/UI/HUD/HeartIcon.png` | Icon for one life (top-left) |
+| `diamondSprite` | `Assets/UI/HUD/CubeDiamondIcon.png` | Icon for one green cube (top-right) |
+| `iconSize`, `iconSpacing`, `iconMargin` | 80, 12, 24 | Size, gap, and edge offset of the HUD icons, measured at 1080 pixels tall. The HUD scales with the screen height. |
+| `faintIconAlpha` | 0.25 | Opacity of lost hearts and uncollected diamonds |
 
 ## Scenes without a dungeon
 

@@ -5,6 +5,7 @@ using ADG.Utilities.DungeonGeneratorClases;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
+using UnityEngine.UI;
 
 public class GenerateLevel : MonoBehaviour
 {
@@ -31,12 +32,29 @@ public class GenerateLevel : MonoBehaviour
     public float boatSpawnHeight = 0.5f;
     [Tooltip("Boat is put back at its spawn point if it falls this far below the dungeon.")]
     public float fallResetDepth = 30f;
+    [Tooltip("Invisible fence: keep the boat over open floor in loaded rooms. If it drives off the map (for example through an exit into a room that has not loaded), it is pushed back to its last safe spot.")]
+    public bool keepBoatOnMap = true;
 
     [Header("Cubes")]
     [Tooltip("Green cubes scattered in the dungeon. Collecting all of them wins. Cubes the dungeon places itself are removed and never score.")]
     public int cubesToScatter = 5;
     [Tooltip("Seconds a collected cube takes to pop (grow, then shrink away) before it is removed.")]
     public float collectPopSeconds = 0.2f;
+
+    [Header("HUD")]
+    [Tooltip("Red heart icon. One heart per life, top-left. Lost hearts are faded.")]
+    public Sprite heartSprite;
+    [Tooltip("Green diamond icon. One diamond per green cube, top-right. Collected diamonds are filled in.")]
+    public Sprite diamondSprite;
+    [Tooltip("On-screen size of each icon. Measured at 1080 pixels tall; the HUD scales with the screen height.")]
+    public float iconSize = 80f;
+    [Tooltip("Gap between icons, measured at 1080 pixels tall.")]
+    public float iconSpacing = 12f;
+    [Tooltip("Distance from the screen corner to the first icon, measured at 1080 pixels tall.")]
+    public float iconMargin = 24f;
+    [Tooltip("Opacity of lost hearts and not-yet-collected diamonds (0 to 1).")]
+    [Range(0f, 1f)]
+    public float faintIconAlpha = 0.25f;
 
     [Header("Enemies")]
     [Tooltip("Red sphere prefab (SphereEnemy). When set, this script places the enemies and the dungeon's own random ones are removed. Leave empty to keep the dungeon's random enemies.")]
@@ -60,8 +78,14 @@ public class GenerateLevel : MonoBehaviour
     bool boatPlaced;
     Vector3 boatSpawnPoint;
     Quaternion boatSpawnRotation;
+    Vector3 lastSafePosition;
     readonly HashSet<GameObject> collected = new HashSet<GameObject>();
     readonly RaycastHit[] floorHits = new RaycastHit[16];
+    // Green cubes placed this round. Set once the cubes are scattered, so the diamonds can be counted.
+    int cubesTotal;
+    readonly List<Image> heartIcons = new List<Image>();
+    readonly List<Image> diamondIcons = new List<Image>();
+    Canvas hudCanvas;
 
     struct FloorTile
     {
@@ -115,6 +139,7 @@ public class GenerateLevel : MonoBehaviour
             dungeon = null;
             ReleaseBoat(false);
             SpawnInArena();
+            cubesTotal = toscore;
         }
 
         WriteScore();
@@ -140,6 +165,8 @@ public class GenerateLevel : MonoBehaviour
             dungeon.OnDungeonComplete -= OnDungeonComplete;
             dungeon.OnInteractableSpawned -= RemoveDungeonCube;
         }
+        if (hudCanvas != null)
+            Destroy(hudCanvas.gameObject);
     }
 
     // The dungeon places its own green cubes and red spheres at random. Green cubes are not counted
@@ -166,7 +193,50 @@ public class GenerateLevel : MonoBehaviour
             boat.rotation = boatSpawnRotation;
             boat.linearVelocity = Vector3.zero;
             boat.angularVelocity = Vector3.zero;
+            lastSafePosition = boatSpawnPoint;
+            return;
         }
+
+        if (!keepBoatOnMap)
+            return;
+
+        if (IsOverOpenFloor(boat.position))
+        {
+            lastSafePosition = boat.position;
+        }
+        else
+        {
+            // Act like a wall: step back to the last safe spot and drop sideways speed. Height and falling are left alone.
+            Vector3 velocity = boat.linearVelocity;
+            boat.position = new Vector3(lastSafePosition.x, boat.position.y, lastSafePosition.z);
+            boat.linearVelocity = new Vector3(0f, velocity.y, 0f);
+        }
+    }
+
+    // True when the point is over a ground tile of a room that is generated and loaded.
+    // Rooms that have not loaded yet, or were destroyed behind the boat, count as off the map.
+    bool IsOverOpenFloor(Vector3 worldPosition)
+    {
+        for (int i = 0; i < dungeon.dungeonFragments.Count && i < dungeon.dungeonMaps.Count; i++)
+        {
+            DungeonFragment fragment = dungeon.dungeonFragments[i];
+            if (fragment == null || !fragment.isGenerated || fragment.mainObject == null || !fragment.mainObject.activeInHierarchy)
+                continue;
+
+            // Same mapping as CollectOpenTiles: map index (x, y) sits at room-local (x - 1, y - 1).
+            // Whether that point is a tile's corner or centre is not known here, so accept either neighbour.
+            Vector3 local = fragment.mainObject.transform.InverseTransformPoint(worldPosition);
+            int[,] tileMap = dungeon.dungeonMaps[i];
+            if (IsGroundAt(tileMap, Mathf.RoundToInt(local.x) + 1, Mathf.RoundToInt(local.z) + 1) ||
+                IsGroundAt(tileMap, Mathf.FloorToInt(local.x) + 1, Mathf.FloorToInt(local.z) + 1))
+                return true;
+        }
+        return false;
+    }
+
+    static bool IsGroundAt(int[,] tileMap, int x, int y)
+    {
+        return x >= 0 && y >= 0 && x < tileMap.GetLength(0) && y < tileMap.GetLength(1) && IsGround(tileMap[x, y]);
     }
 
     void SpawnInArena()
@@ -179,11 +249,24 @@ public class GenerateLevel : MonoBehaviour
         }
     }
 
-    void SpawnRock(int index, Vector3 position, Transform room)
+    // scaleWithRoom: keep the prefab's own scale inside the room, so the item grows with the room
+    // the way the dungeon's own placements and the red spheres do. Without it the world scale is kept.
+    void SpawnRock(int index, Vector3 position, Transform room, bool scaleWithRoom = false)
     {
-        GameObject placed = Instantiate(rocks[index], position, Random.rotation);
+        Quaternion rotation = Random.rotation;
+        GameObject placed = Instantiate(rocks[index], position, rotation);
         if (room != null)
-            placed.transform.SetParent(room, true);
+        {
+            if (scaleWithRoom)
+            {
+                placed.transform.SetParent(room, false);
+                placed.transform.SetPositionAndRotation(position, rotation);
+            }
+            else
+            {
+                placed.transform.SetParent(room, true);
+            }
+        }
 
         Rigidbody rb = placed.GetComponent<Rigidbody>();
         if (rb != null)
@@ -255,6 +338,7 @@ public class GenerateLevel : MonoBehaviour
             boat.position = boatSpawnPoint;
             boat.rotation = boatSpawnRotation;
             boatPlaced = true;
+            lastSafePosition = boatSpawnPoint;
         }
 
         boat.isKinematic = false;
@@ -306,7 +390,7 @@ public class GenerateLevel : MonoBehaviour
             Transform room = dungeon.dungeonFragments[tile.fragment].mainObject.transform;
             if (cubesToPlace > 0)
             {
-                SpawnRock(cubeIndex, floor + Vector3.up * dropHeight, room);
+                SpawnRock(cubeIndex, floor + Vector3.up * dropHeight, room, scaleWithRoom: true);
                 cubesToPlace--;
             }
             else if (enemiesToPlace > 0)
@@ -323,6 +407,7 @@ public class GenerateLevel : MonoBehaviour
             }
         }
 
+        cubesTotal = toscore;
         if (cubesToPlace > 0)
             Debug.LogWarning("[GenerateLevel] Only " + toscore + " of " + cubesToScatter + " cubes fit on the open floor.");
         if (enemiesToPlace > 0)
@@ -556,11 +641,78 @@ public class GenerateLevel : MonoBehaviour
 
     void WriteScore()
     {
+        UpdateIcons();
+
         if (scoring == null)
             return;
 
         scoring.text = "Green cubes to get is " + toscore.ToString() + "\nLives: " + lives.ToString();
         if (!string.IsNullOrEmpty(voteStatus))
             scoring.text += "\n" + voteStatus;
+    }
+
+    // Hearts (top-left) show lives. Diamonds (top-right) fill in as green cubes are collected.
+    // Icons are made the first time they are needed, so the HUD works without any setup in the scene.
+    void UpdateIcons()
+    {
+        RectTransform hudParent = EnsureHudCanvas();
+
+        if (heartSprite != null)
+        {
+            while (heartIcons.Count < maxLives)
+                heartIcons.Add(MakeIcon("Heart " + heartIcons.Count, heartSprite, hudParent, true, heartIcons.Count));
+            for (int i = 0; i < heartIcons.Count; i++)
+                heartIcons[i].color = i < lives ? Color.white : new Color(1f, 1f, 1f, faintIconAlpha);
+        }
+
+        if (diamondSprite != null)
+        {
+            while (diamondIcons.Count < cubesTotal)
+                diamondIcons.Add(MakeIcon("Diamond " + diamondIcons.Count, diamondSprite, hudParent, false, diamondIcons.Count));
+            int collected = Mathf.Max(0, cubesTotal - toscore);
+            for (int i = 0; i < diamondIcons.Count; i++)
+                diamondIcons[i].color = i < collected ? Color.white : new Color(1f, 1f, 1f, faintIconAlpha);
+        }
+    }
+
+    // The HUD gets its own screen-space canvas so it sits in the real screen corners. The score text
+    // lives on a world-space canvas, whose corners are not the screen corners.
+    // CanvasScaler keeps the icons the same fraction of the screen height at any resolution.
+    RectTransform EnsureHudCanvas()
+    {
+        if (hudCanvas == null)
+        {
+            GameObject go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler));
+            hudCanvas = go.GetComponent<Canvas>();
+            hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            hudCanvas.sortingOrder = 50;
+
+            CanvasScaler scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 1f;
+        }
+        return hudCanvas.transform as RectTransform;
+    }
+
+    Image MakeIcon(string name, Sprite sprite, RectTransform parent, bool onLeft, int index)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+
+        Image image = go.GetComponent<Image>();
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+
+        RectTransform rt = (RectTransform)go.transform;
+        float step = iconSize + iconSpacing;
+        // Left side: anchored to the top-left corner. Right side: anchored to the top-right corner.
+        float anchorX = onLeft ? 0f : 1f;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(anchorX, 1f);
+        rt.sizeDelta = new Vector2(iconSize, iconSize);
+        float x = iconMargin + index * step;
+        rt.anchoredPosition = new Vector2(onLeft ? x : -x, -iconMargin);
+        return image;
     }
 }

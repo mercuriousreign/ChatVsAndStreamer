@@ -5380,6 +5380,8 @@ MonoBehaviour:
   boatSpawnHeight: 0.5
   fallResetDepth: 30
   enemyPrefab: {fileID: 4349624569028288394, guid: c8d377b226c3fdc499db3020ff84d4e6, type: 3}
+  heartSprite: {fileID: 21300000, guid: 431c3625cc314e269ee3a9c1db95e6e5, type: 3}
+  diamondSprite: {fileID: 21300000, guid: a6a218a89a37404288145891c8960a78, type: 3}
 --- !u!4 &1252654063
 Transform:
   m_ObjectHideFlags: 0
