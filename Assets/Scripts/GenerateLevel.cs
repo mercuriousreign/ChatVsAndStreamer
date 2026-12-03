@@ -6,6 +6,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 
 public class GenerateLevel : MonoBehaviour
 {
@@ -34,6 +37,12 @@ public class GenerateLevel : MonoBehaviour
     public float fallResetDepth = 30f;
     [Tooltip("Invisible fence: keep the boat over open floor in loaded rooms. If it drives off the map (for example through an exit into a room that has not loaded), it is pushed back to its last safe spot.")]
     public bool keepBoatOnMap = true;
+    [Tooltip("If the boat drops this far below where it last had floor under it, it is moved back to that spot.")]
+    public float fallRecoverDrop = 6f;
+    [Tooltip("If the boat rises this far above where it last had floor under it (thrown by physics), it is moved back.")]
+    public float launchRecoverHeight = 15f;
+    [Tooltip("Seconds between checks of whether the boat has floor under it.")]
+    public float groundedSampleSeconds = 0.5f;
 
     [Header("Cubes")]
     [Tooltip("Green cubes scattered in the dungeon. Collecting all of them wins. Cubes the dungeon places itself are removed and never score.")]
@@ -55,6 +64,14 @@ public class GenerateLevel : MonoBehaviour
     [Tooltip("Opacity of lost hearts and not-yet-collected diamonds (0 to 1).")]
     [Range(0f, 1f)]
     public float faintIconAlpha = 0.25f;
+
+    [Header("Exit button")]
+    [Tooltip("Show an Exit button in the bottom-right corner of the screen.")]
+    public bool showExitButton = true;
+    [Tooltip("Scene to load when Exit is pressed, for example MainMenu. Leave empty to quit the application.")]
+    public string exitSceneName = "MainMenu";
+    [Tooltip("Size of the Exit button, measured at 1080 pixels tall.")]
+    public Vector2 exitButtonSize = new Vector2(150f, 56f);
 
     [Header("Enemies")]
     [Tooltip("Red sphere prefab (SphereEnemy). When set, this script places the enemies and the dungeon's own random ones are removed. Leave empty to keep the dungeon's random enemies.")]
@@ -89,6 +106,11 @@ public class GenerateLevel : MonoBehaviour
     Vector3 boatSpawnPoint;
     Quaternion boatSpawnRotation;
     Vector3 lastSafePosition;
+    const int GroundedHistoryLength = 4;
+    readonly Queue<Vector3> groundedHistory = new Queue<Vector3>();
+    float nextGroundedSampleTime;
+    float lastGroundedY;
+    bool hasGroundedPosition;
     readonly HashSet<GameObject> collected = new HashSet<GameObject>();
     readonly RaycastHit[] floorHits = new RaycastHit[16];
     // Green cubes placed this round. Set once the cubes are scattered, so the diamonds can be counted.
@@ -161,7 +183,75 @@ public class GenerateLevel : MonoBehaviour
             cubesTotal = toscore;
         }
 
+        BuildExitButton();
         WriteScore();
+    }
+
+    // Bottom-right Exit button. It sits in the same HUD canvas as the icons, so it scales with the screen.
+    bool exitBuilt;
+    void BuildExitButton()
+    {
+        if (!showExitButton || exitBuilt)
+            return;
+        exitBuilt = true;
+
+        RectTransform parent = EnsureHudCanvas();
+        EnsureEventSystem();
+
+        GameObject go = new GameObject("ExitButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        RectTransform rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
+        rt.sizeDelta = exitButtonSize;
+        rt.anchoredPosition = new Vector2(-iconMargin, iconMargin);
+        go.GetComponent<Image>().color = new Color(0.1f, 0.1f, 0.12f, 0.85f);
+        go.GetComponent<Button>().onClick.AddListener(ExitGame);
+
+        GameObject label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        label.transform.SetParent(go.transform, false);
+        RectTransform lr = (RectTransform)label.transform;
+        lr.anchorMin = Vector2.zero;
+        lr.anchorMax = Vector2.one;
+        lr.offsetMin = Vector2.zero;
+        lr.offsetMax = Vector2.zero;
+        Text text = label.GetComponent<Text>();
+        text.text = "Exit";
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = Color.white;
+        text.fontSize = 28;
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.raycastTarget = false;
+    }
+
+    // Button clicks need an EventSystem that uses the new Input System module.
+    static void EnsureEventSystem()
+    {
+        EventSystem eventSystem = FindAnyObjectByType<EventSystem>();
+        if (eventSystem == null)
+            eventSystem = new GameObject("EventSystem").AddComponent<EventSystem>();
+
+        if (eventSystem.GetComponent<InputSystemUIInputModule>() == null)
+        {
+            StandaloneInputModule old = eventSystem.GetComponent<StandaloneInputModule>();
+            if (old != null)
+                DestroyImmediate(old);
+            eventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+        }
+    }
+
+    public void ExitGame()
+    {
+        if (!string.IsNullOrEmpty(exitSceneName))
+        {
+            SceneManager.LoadScene(exitSceneName);
+            return;
+        }
+
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     static Rigidbody FindBoatRigidbody()
@@ -206,13 +296,23 @@ public class GenerateLevel : MonoBehaviour
         if (!boatPlaced || boat == null || boat.isKinematic)
             return;
 
-        if (boat.position.y < dungeon.transform.position.y - fallResetDepth)
+        TrackGroundedPosition();
+
+        Vector3 boatPos = boat.position;
+        if (float.IsNaN(boatPos.x) || float.IsNaN(boatPos.y) || float.IsNaN(boatPos.z) || float.IsNaN(boat.linearVelocity.sqrMagnitude))
         {
-            boat.position = boatSpawnPoint;
-            boat.rotation = boatSpawnRotation;
-            boat.linearVelocity = Vector3.zero;
-            boat.angularVelocity = Vector3.zero;
-            lastSafePosition = boatSpawnPoint;
+            RecoverBoat("had an invalid position");
+            return;
+        }
+        if (boatPos.y < dungeon.transform.position.y - fallResetDepth ||
+            (hasGroundedPosition && boatPos.y < lastGroundedY - fallRecoverDrop))
+        {
+            RecoverBoat("fell through the floor");
+            return;
+        }
+        if (hasGroundedPosition && boatPos.y > lastGroundedY + launchRecoverHeight)
+        {
+            RecoverBoat("was thrown into the air");
             return;
         }
 
@@ -225,10 +325,190 @@ public class GenerateLevel : MonoBehaviour
         }
         else
         {
-            // Act like a wall: step back to the last safe spot and drop sideways speed. Height and falling are left alone.
+            // Act like a wall that the boat slides along. Try keeping only the X move, then only the Z move.
+            // Whichever stays over open floor is kept, and the blocked axis loses its speed.
+            // If neither does (a corner), step back to the last safe spot. Height and falling are left alone.
+            Vector3 pos = boat.position;
             Vector3 velocity = boat.linearVelocity;
-            boat.position = new Vector3(lastSafePosition.x, boat.position.y, lastSafePosition.z);
-            boat.linearVelocity = new Vector3(0f, velocity.y, 0f);
+            Vector3 keepX = new Vector3(pos.x, pos.y, lastSafePosition.z);
+            Vector3 keepZ = new Vector3(lastSafePosition.x, pos.y, pos.z);
+            bool xOk = IsOverOpenFloor(keepX);
+            bool zOk = IsOverOpenFloor(keepZ);
+            bool preferX = Mathf.Abs(pos.x - lastSafePosition.x) >= Mathf.Abs(pos.z - lastSafePosition.z);
+
+            if (xOk && (preferX || !zOk))
+            {
+                boat.position = keepX;
+                boat.linearVelocity = new Vector3(velocity.x, velocity.y, 0f);
+                lastSafePosition = keepX;
+            }
+            else if (zOk)
+            {
+                boat.position = keepZ;
+                boat.linearVelocity = new Vector3(0f, velocity.y, velocity.z);
+                lastSafePosition = keepZ;
+            }
+            else
+            {
+                boat.position = new Vector3(lastSafePosition.x, pos.y, lastSafePosition.z);
+                boat.linearVelocity = new Vector3(0f, velocity.y, 0f);
+            }
+        }
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    [Header("Testing (editor and development builds only)")]
+    [Tooltip("Press T to move the boat in front of the nearest closed quiz door.")]
+    public bool testShortcuts = true;
+    [Tooltip("How far from the door the T key puts the boat, in world units.")]
+    public float testDoorDistance = 10f;
+
+    void Update()
+    {
+        if (!testShortcuts || boat == null || !boatPlaced)
+            return;
+
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.tKey.wasPressedThisFrame)
+            TeleportToNearestDoor();
+    }
+
+    void TeleportToNearestDoor()
+    {
+        QuizDoor nearest = null;
+        float nearestSqr = float.MaxValue;
+        foreach (QuizDoor door in FindObjectsByType<QuizDoor>(FindObjectsSortMode.None))
+        {
+            if (door.IsOpen)
+                continue;
+            float sqr = (door.transform.position - boat.position).sqrMagnitude;
+            if (sqr < nearestSqr)
+            {
+                nearest = door;
+                nearestSqr = sqr;
+            }
+        }
+
+        if (nearest == null)
+        {
+            Debug.Log("[GenerateLevel] No closed quiz door yet. Doors appear after QuizDoorPlacer.spawnDelaySeconds.");
+            return;
+        }
+
+        // Try the room side first, then closer, then the far side, and take the first spot over open floor.
+        Vector3 forward = nearest.transform.forward;
+        float[] offsets = { -1f, -0.7f, -0.4f, 0.4f, 0.7f, 1f };
+        foreach (float offset in offsets)
+        {
+            Vector3 target = nearest.transform.position + forward * (offset * testDoorDistance);
+            if (!IsOverOpenFloor(target))
+                continue;
+
+            target.y = nearest.transform.position.y + boatSpawnHeight;
+            if (Physics.Raycast(target + Vector3.up * 50f, Vector3.down, out RaycastHit hit, 200f, ~0, QueryTriggerInteraction.Ignore))
+                target.y = hit.point.y + boatSpawnHeight;
+
+            boat.position = target;
+            boat.rotation = Quaternion.LookRotation(offset < 0f ? forward : -forward, Vector3.up);
+            boat.linearVelocity = Vector3.zero;
+            boat.angularVelocity = Vector3.zero;
+            lastSafePosition = target;
+            groundedHistory.Clear();
+            hasGroundedPosition = false;
+            Debug.Log("[GenerateLevel] Moved the boat to " + nearest.name + ".");
+            return;
+        }
+
+        Debug.Log("[GenerateLevel] Found " + nearest.name + " but no open floor next to it.");
+    }
+#endif
+
+    // Puts the boat back on real floor with no speed. Tries the remembered spots (oldest first), then
+    // the open tile nearest the boat in any loaded room, then the start point. A spot only counts if
+    // static floor is found under it now, because the room it was in may have been hidden since.
+    void RecoverBoat(string reason)
+    {
+        Vector3 target = boatSpawnPoint;
+        bool found = false;
+
+        foreach (Vector3 spot in groundedHistory)
+        {
+            if (HasStaticFloorUnder(spot))
+            {
+                target = spot + Vector3.up * 0.2f;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            Vector3 from = IsFinite(boat.position) ? boat.position : lastSafePosition;
+            float nearestSqr = float.MaxValue;
+            foreach (FloorTile tile in CollectOpenTiles())
+            {
+                if (tile.clearance < 2)
+                    continue;
+                Vector3 tileWorld = dungeon.dungeonFragments[tile.fragment].mainObject.transform.TransformPoint(new Vector3(tile.x, 0f, tile.y));
+                float sqr = (new Vector3(tileWorld.x - from.x, 0f, tileWorld.z - from.z)).sqrMagnitude;
+                if (sqr >= nearestSqr || !TryFindFloor(tile, out Vector3 floor))
+                    continue;
+                nearestSqr = sqr;
+                target = floor + Vector3.up * boatSpawnHeight;
+                found = true;
+            }
+        }
+
+        boat.position = target;
+        boat.rotation = Quaternion.Euler(0f, IsFinite(boat.rotation.eulerAngles) ? boat.rotation.eulerAngles.y : 0f, 0f);
+        boat.linearVelocity = Vector3.zero;
+        boat.angularVelocity = Vector3.zero;
+        lastSafePosition = target;
+        groundedHistory.Clear();
+        hasGroundedPosition = false;
+        Debug.Log("[GenerateLevel] Boat " + reason + ". Moved it back to " + target + (found ? "." : " (start point)."));
+    }
+
+    bool HasStaticFloorUnder(Vector3 point)
+    {
+        int count = Physics.RaycastNonAlloc(point + Vector3.up, Vector3.down, floorHits, 3f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (floorHits[i].collider.attachedRigidbody == null)
+                return true;
+        }
+        return false;
+    }
+
+    static bool IsFinite(Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
+               !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+    }
+
+    // Every groundedSampleSeconds, remember where the boat is if it has static floor just under it.
+    // The oldest of the kept samples (about 2 seconds back) is used for fall recovery, so the boat
+    // is not put straight back at the hole it fell through.
+    void TrackGroundedPosition()
+    {
+        if (Time.time < nextGroundedSampleTime)
+            return;
+        nextGroundedSampleTime = Time.time + groundedSampleSeconds;
+
+        Vector3 origin = boat.position + Vector3.up;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, floorHits, 3f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            // Skip the boat itself and loose objects (rocks, cubes, spheres); only static floor counts.
+            if (floorHits[i].collider.attachedRigidbody != null)
+                continue;
+
+            groundedHistory.Enqueue(boat.position);
+            while (groundedHistory.Count > GroundedHistoryLength)
+                groundedHistory.Dequeue();
+            lastGroundedY = boat.position.y;
+            hasGroundedPosition = true;
+            return;
         }
     }
 
@@ -341,6 +621,7 @@ public class GenerateLevel : MonoBehaviour
             Debug.LogWarning("[GenerateLevel] Could not find the dungeon floor under the start tile. Releasing the boat where it is.");
             ReleaseBoat(false);
         }
+
 
         ScatterRocks(tiles, start);
         WriteScore();
@@ -653,6 +934,27 @@ public class GenerateLevel : MonoBehaviour
         }
     }
 
+    // A failed quiz vote costs one life. No hit cooldown, since a quiz can only fail once per vote.
+    public void QuizFailed()
+    {
+        if (gameOver || !isActiveAndEnabled)
+            return;
+
+        lives--;
+        if (boat != null)
+            PlayHitFeedback(boat.position);
+
+        WriteScore();
+        if (lives >= 0 && lives < heartIcons.Count)
+            StartCoroutine(PopIcon(heartIcons[lives]));
+
+        if (lives <= 0)
+        {
+            gameOver = true;
+            SceneManager.LoadScene("You Lose");
+        }
+    }
+
     void PlayHitFeedback(Vector3 contact)
     {
         if (enemyHitSound != null && hitAudio != null)
@@ -742,6 +1044,14 @@ public class GenerateLevel : MonoBehaviour
         WriteScore();
     }
 
+    BoatControllerKB chatBoat;
+
+    // Lets other scripts (the chat-control key) refresh the score text.
+    public void RefreshScore()
+    {
+        WriteScore();
+    }
+
     void WriteScore()
     {
         UpdateIcons();
@@ -749,9 +1059,18 @@ public class GenerateLevel : MonoBehaviour
         if (scoring == null)
             return;
 
-        scoring.text = "Green cubes to get is " + toscore.ToString() + "\nLives: " + lives.ToString();
+        // Lives and cubes are shown by the heart and diamond icons, so the text only holds the status lines.
+        string text = "";
+
+        if (chatBoat == null && boat != null)
+            chatBoat = boat.GetComponent<BoatControllerKB>();
+        if (chatBoat != null && chatBoat.isActiveAndEnabled)
+            text = "Chat control: " + (chatBoat.ChatControlEnabled ? "ON" : "OFF") + " (C)";
+
         if (!string.IsNullOrEmpty(voteStatus))
-            scoring.text += "\n" + voteStatus;
+            text = string.IsNullOrEmpty(text) ? voteStatus : text + "\n" + voteStatus;
+
+        scoring.text = text;
     }
 
     // Hearts (top-left) show lives. Diamonds (top-right) fill in as green cubes are collected.
@@ -785,7 +1104,7 @@ public class GenerateLevel : MonoBehaviour
     {
         if (hudCanvas == null)
         {
-            GameObject go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler));
+            GameObject go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             hudCanvas = go.GetComponent<Canvas>();
             hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             hudCanvas.sortingOrder = 50;

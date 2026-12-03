@@ -22,13 +22,13 @@ MonoBehaviour:
     persistance: 0.5
     lacunarity: 2
   noiseProcessInfo:
-    minFloorValue: 0.5
+    minFloorValue: 0.4
     minStructureValue: 1
     minTilesToGenWalls: 20
     minTilesToGenRooms: 50
     failedRoomValue: 3
     minTilesToGenStructures: 3
-    maxHallwayRadius: 3
+    maxHallwayRadius: 5
   concentration: 3
   remoteness: 6
   itsAPredefinedRoom: 0

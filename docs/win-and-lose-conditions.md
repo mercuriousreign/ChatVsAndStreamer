@@ -21,7 +21,7 @@ The player wins by collecting every green cube that `GenerateLevel` scatters.
 
 Each green cube is drawn at the same scale as the room, like the red spheres. The HUD shows a
 top-right row of green diamonds, one per cube placed. Each diamond fills in when its cube is
-collected. The text line `Green cubes to get is N` is still shown.
+collected. The text does not show a count.
 
 The cubes go only into the rooms that exist when the dungeon finishes loading (the first
 `roomsToLoadAtStart` rooms), at least 6 tiles away from the boat's start point.
@@ -37,6 +37,8 @@ The player loses when their lives reach 0.
 
 - The boat starts with `maxLives` lives. The default is **5**.
 - Touching a red sphere (`SphereEnemy`) costs 1 life.
+- A failed quiz vote at a quiz door costs 1 life too. See `quiz-door-voting.md`. It has no hit
+  cooldown, and it plays the same flash, burst, and heart pop.
 - After a hit, further hits are ignored for `enemyHitCooldown` seconds (default **1**). This stops
   one long contact from costing several lives.
 - Each counted hit gives feedback: the boat flashes red for `hitFlashSeconds` (default **0.3**), a
@@ -45,8 +47,8 @@ The player loses when their lives reach 0.
 - At 0 lives, the game loads the `You Lose` scene.
 - Rocks (`SM_Rocks`) are harmless. They are solid obstacles only.
 
-The HUD shows a top-left row of red hearts, one per life. A lost heart is faded. The text line
-`Lives: N` is still shown.
+The HUD shows a top-left row of red hearts, one per life. A lost heart is faded. The text does
+not show a count.
 
 ### Where the red spheres come from
 
@@ -69,7 +71,8 @@ does not load a scene by itself. Only the lives rule applies.
 - **Rocks.** Hitting a rock does nothing to lives or score.
 - **Vote effects.** Timed boosts and slowdowns from polls (`BoatVoteEffect`) do not change lives
   or the win count.
-- **Quiz doors.** Opening a quiz door does not change lives or the win count.
+- **Quiz doors.** Opening a quiz door by a correct vote does not change lives or the win count.
+  Only a failed vote costs a life.
 
 ## Which boat scripts handle hits
 
@@ -78,7 +81,7 @@ does not load a scene by itself. Only the lives rule applies.
 - `BoatControlJoyStick.cs`
 
 On a collision, each script calls `GenerateLevel.Collect()` for a green cube or
-`GenerateLevel.EnemyHit()` for a red sphere. A boat without one of these scripts cannot collect
+`GenerateLevel.EnemyHit()` for a red sphere. `QuizDoor` calls `GenerateLevel.QuizFailed()`. A boat without one of these scripts cannot collect
 cubes or lose lives.
 
 Only an **enabled** controller reports hits. Boat2 carries all three scripts but only
@@ -125,6 +128,9 @@ Set these on the `GenerateLevel` component in the Inspector:
 | `diamondSprite` | `Assets/UI/HUD/CubeDiamondIcon.png` | Icon for one green cube (top-right) |
 | `iconSize`, `iconSpacing`, `iconMargin` | 80, 12, 24 | Size, gap, and edge offset of the HUD icons, measured at 1080 pixels tall. The HUD scales with the screen height. |
 | `faintIconAlpha` | 0.25 | Opacity of lost hearts and uncollected diamonds |
+| `showExitButton` | on | Shows the Exit button in the bottom-right corner |
+| `exitSceneName` | `MainMenu` | Scene to load on Exit. Empty quits the application (stops Play mode in the Editor) |
+| `exitButtonSize` | 150 × 56 | Size of the Exit button, measured at 1080 pixels tall |
 
 ## Scenes without a dungeon
 

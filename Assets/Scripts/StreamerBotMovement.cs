@@ -16,11 +16,29 @@ public class StreamerBotMovement : MonoBehaviour
     //public XRPushButton onbutton;
     public XRLever onlever;
     BoatVoteEffect voteEffect;
+    BoatControllerKB keyboardBoat;
+
+    // The keyboard boat is the one in play on the non-VR scene; chat commands drive it as well as the VR controls.
+    BoatControllerKB ResolveKeyboardBoat()
+    {
+        if (keyboardBoat == null)
+            keyboardBoat = FindAnyObjectByType<BoatControllerKB>();
+        return keyboardBoat != null && keyboardBoat.isActiveAndEnabled ? keyboardBoat : null;
+    }
 
     BoatVoteEffect ResolveVoteEffect()
     {
         if (voteEffect != null)
             return voteEffect;
+
+        BoatControllerKB kb = ResolveKeyboardBoat();
+        if (kb != null)
+        {
+            voteEffect = kb.GetComponent<BoatVoteEffect>();
+            if (voteEffect == null)
+                voteEffect = kb.gameObject.AddComponent<BoatVoteEffect>();
+            return voteEffect;
+        }
 
         BoatController boat = null;
         if (rb != null)
@@ -50,7 +68,9 @@ public class StreamerBotMovement : MonoBehaviour
 	{
         Debug.Log(message);
         string[] fragment = message.Split(" ");
-        Debug.Log(fragment+" "+fragment[0] + " " + fragment[1]);
+        // One-word messages (like !2) have no second fragment.
+        if (fragment.Length > 1)
+            Debug.Log(fragment[0] + " " + fragment[1]);
         
         if (message.StartsWith("!accel")){
             //string number = message.Replace("accel:","").Trim().ToLower();
@@ -58,9 +78,16 @@ public class StreamerBotMovement : MonoBehaviour
             if (float.TryParse(number, out float result))
             {
                 Debug.Log("success accel!"+ result.ToString());
-                accelerator.value = result;
 
-                joystick.value = new Vector2 (0, result);
+                // Keyboard boat first, so a missing VR control below can never block chat.
+                BoatControllerKB kb = ResolveKeyboardBoat();
+                if (kb != null)
+                    kb.SetChatAccel(result);
+
+                if (accelerator != null)
+                    accelerator.value = result;
+                if (joystick != null)
+                    joystick.value = new Vector2 (0, result);
             }
         }
 
@@ -69,9 +96,14 @@ public class StreamerBotMovement : MonoBehaviour
             string number = fragment[1];
             if (float.TryParse(number, out float result)) {
                 Debug.Log("success turn!" + result.ToString());
-                torque.value = result;
+                BoatControllerKB kb = ResolveKeyboardBoat();
+                if (kb != null)
+                    kb.SetChatTurn(result);
 
-                boatwheel.value = result;
+                if (torque != null)
+                    torque.value = result;
+                if (boatwheel != null)
+                    boatwheel.value = result;
             }
             
         }
@@ -85,14 +117,21 @@ public class StreamerBotMovement : MonoBehaviour
                     return;
             }
 
-            switch (msg)
+            BoatControllerKB kbBoat = ResolveKeyboardBoat();
+            if (kbBoat != null && (msg == "on" || msg == "off"))
+                kbBoat.SetChatPower(msg == "on");
+
+            if (onlever != null)
             {
-                case "on":
-                    onlever.value = true;
-                    break;
-                case "off":
-                    onlever.value = false;
-                    break;
+                switch (msg)
+                {
+                    case "on":
+                        onlever.value = true;
+                        break;
+                    case "off":
+                        onlever.value = false;
+                        break;
+                }
             }
         }
 

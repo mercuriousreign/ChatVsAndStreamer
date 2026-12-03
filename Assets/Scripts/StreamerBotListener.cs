@@ -29,6 +29,9 @@ public class StreamerBotListener : MonoBehaviour
 	public QuizPrompt CurrentQuiz { get; private set; }
 	public event Action<QuizPrompt> QuizReceived;
 
+	/// <summary>Chat answer vote: zero-based option index and the chatter's name (empty if Streamer.bot did not send one).</summary>
+	public event Action<int, string> AnswerVoteReceived;
+
 	void Awake()
 	{
 		if (Instance != null && Instance != this)
@@ -69,6 +72,12 @@ public class StreamerBotListener : MonoBehaviour
 
 		while (pendingMessages.TryDequeue(out string message))
 		{
+			if (TryParseAnswerVote(message, out int optionIndex, out string voter))
+			{
+				AnswerVoteReceived?.Invoke(optionIndex, voter);
+				continue;
+			}
+
 			if (movementScript != null)
 				movementScript.ParseUDPMessage(message);
 
@@ -77,6 +86,41 @@ public class StreamerBotListener : MonoBehaviour
 			if (message == "spawn_enemy")
 				Debug.Log("[StreamerBotListener] spawn_enemy (hook your spawn logic here).");
 		}
+	}
+
+	/// <summary>
+	/// Reads an answer vote: "!2 alice", "!2", "!answer 2 alice". Numbers are 1-based in chat.
+	/// "!vote ..." is not matched here; that command is for boat effects.
+	/// </summary>
+	public static bool TryParseAnswerVote(string message, out int optionIndex, out string voter)
+	{
+		optionIndex = -1;
+		voter = "";
+		if (string.IsNullOrWhiteSpace(message))
+			return false;
+
+		string[] parts = message.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		string head = parts[0].ToLowerInvariant();
+		if (!head.StartsWith("!"))
+			return false;
+
+		int numberIndex = 0;
+		string numberToken = head.Substring(1);
+		if (numberToken == "answer")
+		{
+			if (parts.Length < 2)
+				return false;
+			numberToken = parts[1];
+			numberIndex = 1;
+		}
+
+		if (!int.TryParse(numberToken, out int number) || number < 1 || number > 9)
+			return false;
+
+		optionIndex = number - 1;
+		if (parts.Length > numberIndex + 1)
+			voter = string.Join(" ", parts, numberIndex + 1, parts.Length - numberIndex - 1);
+		return true;
 	}
 
 	public void ParseQuiz(string message)
@@ -173,6 +217,31 @@ public class StreamerBotListener : MonoBehaviour
 	{
 		ParseQuiz("!quiz What is 2 + 2?|4|3|5|22|0");
 	}
+
+	// Right-click the component in Play mode to feed a chat message through the same path as a UDP message.
+	[ContextMenu("Test chat: !power on")]
+	void TestPowerOn() { pendingMessages.Enqueue("!power on"); }
+
+	[ContextMenu("Test chat: !power off")]
+	void TestPowerOff() { pendingMessages.Enqueue("!power off"); }
+
+	[ContextMenu("Test chat: !accel 1")]
+	void TestAccelForward() { pendingMessages.Enqueue("!accel 1"); }
+
+	[ContextMenu("Test chat: !accel 0")]
+	void TestAccelStop() { pendingMessages.Enqueue("!accel 0"); }
+
+	[ContextMenu("Test chat: !turn 1 (right)")]
+	void TestTurnRight() { pendingMessages.Enqueue("!turn 1"); }
+
+	[ContextMenu("Test chat: !turn 0.5 (straight)")]
+	void TestTurnStraight() { pendingMessages.Enqueue("!turn 0.5"); }
+
+	[ContextMenu("Test chat: !vote fullsail")]
+	void TestVoteFullSail() { pendingMessages.Enqueue("!vote fullsail"); }
+
+	[ContextMenu("Test chat: !1 testviewer (quiz vote)")]
+	void TestQuizVote() { pendingMessages.Enqueue("!1 testviewer" + UnityEngine.Random.Range(0, 100000)); }
 
 	private void OnReceive(IAsyncResult res)
 	{

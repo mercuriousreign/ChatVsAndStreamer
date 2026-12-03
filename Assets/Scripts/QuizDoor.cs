@@ -11,7 +11,9 @@ using UnityEngine.UI;
 /// <summary>
 /// Opens a quiz when a player gets close to the door or touches it.
 /// The question is a random one saved in the Quiz Maker. A live !quiz message is used only when that list is empty.
-/// A correct answer swings the door open. Number keys 1-9 pick an answer.
+/// Chat votes on the answer (!1, !2, ...) for a fixed time. Each chatter's first vote counts and the top answer is locked in
+/// when the timer ends. The streamer's keys 1-9 or a click count as one more vote.
+/// A correct, untied majority swings the door open. Wrong, tied, or no votes cost a life and the door stays shut.
 /// </summary>
 public class QuizDoor : MonoBehaviour
 {
@@ -30,16 +32,35 @@ public class QuizDoor : MonoBehaviour
 	public bool freezePlayerWhileOpen = true;
 	public Vector3 canvasOffset = new Vector3(0f, 2.2f, 0f);
 
+	[Header("Chat voting")]
+	[Tooltip("Seconds chat has to vote once the quiz appears. Votes after this are ignored.")]
+	public float voteSeconds = 10f;
+	[Tooltip("How long the fail message stays up before the quiz closes.")]
+	public float failMessageSeconds = 2.5f;
+	[Tooltip("After a failed quiz, seconds before this door can ask another question.")]
+	public float retryCooldownSeconds = 3f;
+	[Tooltip("Name used for the streamer's own vote (keys 1-9 or a click).")]
+	public string streamerVoterName = "streamer";
+
 	public Color doorColor = new Color(0.45f, 0.28f, 0.14f, 1f);
 	public Color frameColor = new Color(0.22f, 0.18f, 0.16f, 1f);
 
 	int insideCount;
 	bool isOpen;
+	public bool IsOpen => isOpen;
 	bool quizVisible;
 	bool solved;
 	Rigidbody heldBody;
 	Transform approacher;
 	QuizPrompt showing;
+
+	bool voting;
+	float voteEndTime;
+	float nextQuizTime;
+	int anonymousVotes;
+	string lastStatus;
+	GenerateLevel level;
+	readonly Dictionary<string, int> votes = new();
 
 	GameObject canvasRoot;
 	Text questionLabel;
@@ -98,7 +119,10 @@ public class QuizDoor : MonoBehaviour
 	void OnDisable()
 	{
 		if (listener != null)
+		{
 			listener.QuizReceived -= OnQuizReceived;
+			listener.AnswerVoteReceived -= OnAnswerVote;
+		}
 		subscribed = false;
 	}
 
@@ -113,6 +137,7 @@ public class QuizDoor : MonoBehaviour
 
 		listener = source;
 		source.QuizReceived += OnQuizReceived;
+		source.AnswerVoteReceived += OnAnswerVote;
 		subscribed = true;
 	}
 
@@ -168,7 +193,18 @@ public class QuizDoor : MonoBehaviour
 
 	void Update()
 	{
-		if (!quizVisible || solved || showing == null || Keyboard.current == null)
+		if (voting)
+		{
+			float left = voteEndTime - Time.time;
+			if (left <= 0f)
+			{
+				ResolveVote();
+				return;
+			}
+			UpdateVoteStatus(left);
+		}
+
+		if (!voting || !quizVisible || solved || showing == null || Keyboard.current == null)
 			return;
 
 		int count = Mathf.Min(showing.options.Length, answerKeys.Length);
@@ -226,7 +262,7 @@ public class QuizDoor : MonoBehaviour
 			heldBody = other.attachedRigidbody;
 		approacher = other.transform;
 
-		if (insideCount == 1)
+		if (insideCount == 1 && Time.time >= nextQuizTime)
 			ShowQuiz();
 	}
 
@@ -301,6 +337,7 @@ public class QuizDoor : MonoBehaviour
 				quiz = source.CurrentQuiz;
 		}
 		FillQuiz(quiz);
+		Debug.Log("[QuizDoor] Quiz opened at " + name + (quiz != null ? ": \"" + quiz.question + "\"" : " (no saved questions)."));
 
 		// Do not pin the boat on empty/locked doors — there is nothing to answer.
 		if (showing == null && freezePlayerWhileOpen)
@@ -317,6 +354,7 @@ public class QuizDoor : MonoBehaviour
 
 	void HideQuiz()
 	{
+		voting = false;
 		quizVisible = false;
 		if (canvasRoot != null)
 			canvasRoot.SetActive(false);
@@ -325,6 +363,7 @@ public class QuizDoor : MonoBehaviour
 	void FillQuiz(QuizPrompt quiz)
 	{
 		showing = quiz;
+		voting = false;
 		ClearButtons();
 
 		if (quiz == null)
@@ -335,7 +374,6 @@ public class QuizDoor : MonoBehaviour
 		}
 
 		SetQuestion(quiz.question);
-		SetStatus("Pick an answer. Keys 1-" + Mathf.Min(quiz.options.Length, 9) + " work too.");
 
 		for (int i = 0; i < quiz.options.Length; i++)
 		{
@@ -344,27 +382,158 @@ public class QuizDoor : MonoBehaviour
 			button.onClick.AddListener(() => SelectOption(captured));
 			optionButtons.Add(button);
 		}
+
+		votes.Clear();
+		anonymousVotes = 0;
+		lastStatus = null;
+		voteEndTime = Time.time + voteSeconds;
+		voting = true;
+		UpdateVoteStatus(voteSeconds);
 	}
 
+	// The streamer's keys and clicks are one vote, like any chatter.
 	void SelectOption(int index)
 	{
-		if (solved || showing == null || index < 0 || index >= showing.options.Length)
+		CastVote(streamerVoterName, index);
+	}
+
+	void OnAnswerVote(int index, string voter)
+	{
+		CastVote(voter, index);
+	}
+
+	// Each voter's first vote counts; later votes from the same name are ignored.
+	void CastVote(string voter, int index)
+	{
+		if (!voting || solved || showing == null || index < 0 || index >= showing.options.Length)
 			return;
 
-		if (index == showing.correctIndex)
+		if (string.IsNullOrWhiteSpace(voter))
+			voter = "anonymous" + (anonymousVotes++);
+
+		if (votes.ContainsKey(voter.Trim().ToLowerInvariant()))
+			return;
+
+		votes[voter.Trim().ToLowerInvariant()] = index;
+		RefreshOptionLabels();
+	}
+
+	int[] Tally()
+	{
+		int[] counts = new int[showing != null ? showing.options.Length : 0];
+		foreach (int choice in votes.Values)
 		{
-			solved = true;
-			SetStatus("Correct. The door opens.");
-			foreach (Button button in optionButtons)
-				button.interactable = false;
-			StartCoroutine(OpenDoor());
+			if (choice >= 0 && choice < counts.Length)
+				counts[choice]++;
 		}
+		return counts;
+	}
+
+	void RefreshOptionLabels()
+	{
+		if (showing == null)
+			return;
+
+		int[] counts = Tally();
+		for (int i = 0; i < optionButtons.Count && i < counts.Length; i++)
+			SetButtonLabel(optionButtons[i], (i + 1) + ". " + showing.options[i] + "   (" + counts[i] + ")");
+	}
+
+	void UpdateVoteStatus(float secondsLeft)
+	{
+		string text = "Chat: vote !1 to !" + Mathf.Min(showing.options.Length, 9) + "   " +
+			Mathf.CeilToInt(secondsLeft) + "s left   " + votes.Count + " votes";
+		if (text == lastStatus)
+			return;
+
+		lastStatus = text;
+		SetStatus(text);
+	}
+
+	// Locks in the most-voted answer when the timer ends.
+	void ResolveVote()
+	{
+		voting = false;
+		if (showing == null)
+			return;
+
+		int[] counts = Tally();
+		int best = -1;
+		int bestCount = 0;
+		bool tie = false;
+		for (int i = 0; i < counts.Length; i++)
+		{
+			if (counts[i] > bestCount)
+			{
+				best = i;
+				bestCount = counts[i];
+				tie = false;
+			}
+			else if (counts[i] == bestCount && bestCount > 0)
+			{
+				tie = true;
+			}
+		}
+
+		if (bestCount == 0)
+			Fail("No votes.");
+		else if (tie)
+			Fail("Tied vote.");
+		else if (best == showing.correctIndex)
+			Succeed();
 		else
+			Fail("Wrong answer.");
+	}
+
+	void Succeed()
+	{
+		solved = true;
+		SetStatus("Correct. The door opens.");
+		foreach (Button button in optionButtons)
+			button.interactable = false;
+		StartCoroutine(OpenDoor());
+	}
+
+	void Fail(string reason)
+	{
+		SetStatus(reason + " The quiz failed. -1 life.");
+		foreach (Button button in optionButtons)
+			button.interactable = false;
+
+		// Release the boat; the door stays shut.
+		heldBody = null;
+		nextQuizTime = Time.time + failMessageSeconds + retryCooldownSeconds;
+
+		if (level == null)
+			level = FindAnyObjectByType<GenerateLevel>();
+		if (level != null)
+			level.QuizFailed();
+
+		StartCoroutine(CloseAfterFail());
+	}
+
+	IEnumerator CloseAfterFail()
+	{
+		yield return new WaitForSeconds(failMessageSeconds);
+		if (!isOpen)
+			HideQuiz();
+	}
+
+	static void SetButtonLabel(Button button, string label)
+	{
+		if (button == null)
+			return;
+
+		TextMeshProUGUI tmp = button.GetComponentInChildren<TextMeshProUGUI>();
+		if (tmp != null)
 		{
-			SetStatus("Wrong answer. Try another.");
-			if (index < optionButtons.Count)
-				optionButtons[index].interactable = false;
+			tmp.text = label;
+			return;
 		}
+
+		Text legacy = button.GetComponentInChildren<Text>();
+		if (legacy != null)
+			legacy.text = label;
 	}
 
 	IEnumerator OpenDoor()

@@ -38,6 +38,10 @@ public class BoatController : MonoBehaviour
         if (voteEffect == null)
             voteEffect = GetComponent<BoatVoteEffect>();
 
+        // A copy of this controller with no VR controls assigned has nothing to read.
+        if (onlever == null || boatwheel == null || joystick == null)
+            return;
+
         powerstatus = onlever.value;
         if (voteEffect != null && voteEffect.BlocksPowerOn)
             powerstatus = false;

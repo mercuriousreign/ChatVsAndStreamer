@@ -32,6 +32,6 @@ MonoBehaviour:
   applyMeshColliderToMainTile: 1
   mainTileLayer: 4
   transitionTilesAddedHeight: 0
-  applyMeshColliderToTransitionTiles: 0
+  applyMeshColliderToTransitionTiles: 1
   transitionTilesLayer: 0
   ignoreVoidTiles: 1

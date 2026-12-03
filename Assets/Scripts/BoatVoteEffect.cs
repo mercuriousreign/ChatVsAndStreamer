@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -19,10 +20,16 @@ public class BoatVoteEffect : MonoBehaviour
 	public bool BlocksPowerOn { get; private set; }
 
 	BoatController boat;
+	BoatControllerKB kb;
 	GenerateLevel level;
 	Rigidbody hull;
 	float baseAccel;
 	float baseTurn;
+	float baseKbAccel;
+	float baseKbTurn;
+	float baseKbStrafe;
+	float baseKbSpeed;
+	float baseKbTurnSpeed;
 	bool capturedBase;
 	string activeLabel;
 	float timeLeft;
@@ -43,13 +50,15 @@ public class BoatVoteEffect : MonoBehaviour
 	{
 		if (boat == null)
 			boat = GetComponent<BoatController>();
+		if (kb == null)
+			kb = GetComponent<BoatControllerKB>();
 		if (hull != null)
 			return;
 
-		if (boat != null && boat.rb != null)
+		if (kb != null && kb.rb != null)
+			hull = kb.rb;
+		else if (boat != null && boat.rb != null)
 			hull = boat.rb;
-		else if (boat != null)
-			hull = boat.GetComponent<Rigidbody>();
 		else
 			hull = GetComponent<Rigidbody>();
 	}
@@ -119,7 +128,13 @@ public class BoatVoteEffect : MonoBehaviour
 			case "barrelroll":
 				EndEffect();
 				if (hull != null)
-					hull.transform.Rotate(Vector3.forward, 180f, Space.Self);
+				{
+					// The keyboard boat is locked upright, so it spins a full turn instead of flipping over.
+					if (kb != null && kb.isActiveAndEnabled)
+						StartCoroutine(SpinHull());
+					else
+						hull.transform.Rotate(Vector3.forward, 180f, Space.Self);
+				}
 				activeLabel = "Barrel Roll";
 				timeLeft = 3f;
 				PushHud();
@@ -141,6 +156,17 @@ public class BoatVoteEffect : MonoBehaviour
 			boat.maxaccel = baseAccel * accelMultiplier;
 		if (boat != null && turnMultiplier > 0f)
 			boat.maxturn = baseTurn * turnMultiplier;
+		if (kb != null && accelMultiplier > 0f)
+		{
+			kb.maxaccel = baseKbAccel * accelMultiplier;
+			kb.maxSpeed = baseKbSpeed * accelMultiplier;
+		}
+		if (kb != null && turnMultiplier > 0f)
+		{
+			kb.maxturn = baseKbTurn * turnMultiplier;
+			kb.maxstrafe = baseKbStrafe * turnMultiplier;
+			kb.maxTurnSpeed = baseKbTurnSpeed * turnMultiplier;
+		}
 
 		ghost = useGhost;
 		magnet = useMagnet;
@@ -175,31 +201,69 @@ public class BoatVoteEffect : MonoBehaviour
 
 	void CaptureBase()
 	{
-		if (capturedBase || boat == null)
+		if (capturedBase || (boat == null && kb == null))
 			return;
 
-		baseAccel = boat.maxaccel;
-		baseTurn = boat.maxturn;
+		if (boat != null)
+		{
+			baseAccel = boat.maxaccel;
+			baseTurn = boat.maxturn;
+		}
+		if (kb != null)
+		{
+			baseKbAccel = kb.maxaccel;
+			baseKbTurn = kb.maxturn;
+			baseKbStrafe = kb.maxstrafe;
+			baseKbSpeed = kb.maxSpeed;
+			baseKbTurnSpeed = kb.maxTurnSpeed;
+		}
 		capturedBase = true;
 	}
 
 	void RestoreStats()
 	{
-		if (!capturedBase || boat == null)
+		if (!capturedBase)
 			return;
 
-		boat.maxaccel = baseAccel;
-		boat.maxturn = baseTurn;
+		if (boat != null)
+		{
+			boat.maxaccel = baseAccel;
+			boat.maxturn = baseTurn;
+		}
+		if (kb != null)
+		{
+			kb.maxaccel = baseKbAccel;
+			kb.maxturn = baseKbTurn;
+			kb.maxstrafe = baseKbStrafe;
+			kb.maxSpeed = baseKbSpeed;
+			kb.maxTurnSpeed = baseKbTurnSpeed;
+		}
 	}
 
 	void ForcePowerOff()
 	{
+		if (kb != null)
+			kb.ForcePowerOff();
+
 		if (boat == null)
 			return;
 
 		boat.powerstatus = false;
 		if (boat.onlever != null)
 			boat.onlever.value = false;
+	}
+
+	// One full yaw turn over a second. Yaw only, so the upright lock on the keyboard boat is not fought.
+	IEnumerator SpinHull()
+	{
+		const float seconds = 1f;
+		float startYaw = hull.rotation.eulerAngles.y;
+		for (float t = 0f; t < seconds; t += Time.fixedDeltaTime)
+		{
+			hull.MoveRotation(Quaternion.Euler(0f, startYaw + 360f * (t / seconds), 0f));
+			yield return new WaitForFixedUpdate();
+		}
+		hull.MoveRotation(Quaternion.Euler(0f, startYaw, 0f));
 	}
 
 	void PullCubes()

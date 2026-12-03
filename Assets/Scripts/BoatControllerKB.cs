@@ -20,7 +20,21 @@ public class BoatControllerKB : MonoBehaviour
     public float turnDamping = 6f;
     [Tooltip("Top yaw turn speed in radians per second (~2.2 = ~125 deg/s) so turns stay predictable.")]
     public float maxTurnSpeed = 2.2f;
+    [Tooltip("Remove friction from the hull colliders so the boat slides along rocks and edges instead of sticking to them.")]
+    public bool slipperyHull = true;
+    [Tooltip("Top speed physics may use to push the boat out of a collider it overlaps (for example a room or door that appears on top of it). Low values stop the boat being flung.")]
+    public float maxDepenetrationSpeed = 5f;
+    [Header("Boost (Hold Shift)")]
+    [Tooltip("Forward/reverse thrust multiplier while holding Shift for extra gas.")]
+    public float boostMultiplier = 2f;
+    [Tooltip("Top speed multiplier while holding Shift.")]
+    public float boostSpeedMultiplier = 1.6f;
     public bool power = false;
+    [Header("Chat control (Streamer.bot)")]
+    [Tooltip("While on, chat's !accel / !turn / !power commands are added to the keyboard input. Press C to switch it on or off.")]
+    public bool chatControl = true;
+    [Tooltip("Seconds a chat !accel or !turn value is held before it falls back to zero. 0 holds it until chat sends a new value.")]
+    public float chatInputHoldSeconds = 0f;
 
     [SerializeField] InputActionReference move;
     [SerializeField] InputActionReference jump;
@@ -38,7 +52,42 @@ public class BoatControllerKB : MonoBehaviour
     }
 
     Vector2 moveInput;
+    bool boosting;
+    bool driving;
     GenerateLevel level;
+    BoatVoteEffect voteEffect;
+
+    // Chat state. accel is -1..1; turn is stored as -1..1 (chat sends 0..1 with 0.5 = straight).
+    bool chatPower;
+    float chatAccel;
+    float chatTurn;
+    float chatAccelTime;
+    float chatTurnTime;
+
+    public bool ChatControlEnabled => chatControl;
+
+    public void SetChatAccel(float value)
+    {
+        chatAccel = Mathf.Clamp(value, -1f, 1f);
+        chatAccelTime = Time.time;
+    }
+
+    public void SetChatTurn(float value01)
+    {
+        chatTurn = Mathf.Clamp01(value01) * 2f - 1f;
+        chatTurnTime = Time.time;
+    }
+
+    public void SetChatPower(bool on)
+    {
+        chatPower = on;
+    }
+
+    public void ForcePowerOff()
+    {
+        power = false;
+        chatPower = false;
+    }
 
     void Start()
     {
@@ -54,6 +103,26 @@ public class BoatControllerKB : MonoBehaviour
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.linearDamping = waterDrag;
         rb.angularDamping = turnDamping;
+        rb.maxDepenetrationVelocity = maxDepenetrationSpeed;
+
+        if (slipperyHull)
+        {
+            // A boat on water does not grip. Zero friction (and the Minimum combine mode) lets the hull
+            // slide along rocks and edges instead of catching on them.
+            PhysicsMaterial slippery = new PhysicsMaterial("BoatSlippery")
+            {
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
+            };
+            foreach (Collider hullCollider in rb.GetComponentsInChildren<Collider>())
+            {
+                if (!hullCollider.isTrigger)
+                    hullCollider.sharedMaterial = slippery;
+            }
+        }
 
         if (lockUpright)
         {
@@ -79,21 +148,57 @@ public class BoatControllerKB : MonoBehaviour
 
     void Update()
     {
-        if (jump.action.WasPressedThisFrame())
+        if (voteEffect == null)
+            voteEffect = GetComponent<BoatVoteEffect>();
+        bool engineCut = voteEffect != null && voteEffect.BlocksPowerOn;
+
+        Keyboard kb = Keyboard.current;
+        if (kb != null && kb.cKey.wasPressedThisFrame)
+        {
+            chatControl = !chatControl;
+            if (level != null)
+                level.RefreshScore();
+        }
+
+        if (engineCut)
+            ForcePowerOff();
+        else if (jump.action.WasPressedThisFrame())
             power = !power;
 
-        moveInput = power ? move.action.ReadValue<Vector2>() : Vector2.zero;
+        if (chatInputHoldSeconds > 0f)
+        {
+            if (Time.time - chatAccelTime > chatInputHoldSeconds)
+                chatAccel = 0f;
+            if (Time.time - chatTurnTime > chatInputHoldSeconds)
+                chatTurn = 0f;
+        }
+
+        // Keyboard and chat input add together, so both can steer at once.
+        bool chatActive = chatControl && chatPower;
+        Vector2 keyboardInput = power ? move.action.ReadValue<Vector2>() : Vector2.zero;
+        Vector2 chatInput = chatActive ? new Vector2(chatTurn, chatAccel) : Vector2.zero;
+        moveInput = new Vector2(
+            Mathf.Clamp(keyboardInput.x + chatInput.x, -1f, 1f),
+            Mathf.Clamp(keyboardInput.y + chatInput.y, -1f, 1f));
+        if (voteEffect != null && voteEffect.InvertSteering)
+            moveInput.x = -moveInput.x;
+
+        driving = power || chatActive;
+        boosting = power && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
     }
 
     // Forces go in FixedUpdate so thrust does not scale with frame rate; maxaccel/maxturn are tuned for that.
     void FixedUpdate()
     {
-        if (!power || rb == null)
+        if (!driving || rb == null)
             return;
+
+        float accel = boosting ? maxaccel * boostMultiplier : maxaccel;
+        float speedLimit = boosting ? maxSpeed * boostSpeedMultiplier : maxSpeed;
 
         // A/D turns the boat and also pushes it sideways; W/S drives forward and back.
         rb.AddTorque(Vector3.up * (moveInput.x * maxturn), ForceMode.Acceleration);
-        rb.AddRelativeForce(Vector3.forward * (moveInput.y * maxaccel), ForceMode.Acceleration);
+        rb.AddRelativeForce(Vector3.forward * (moveInput.y * accel), ForceMode.Acceleration);
         rb.AddRelativeForce(Vector3.right * (moveInput.x * maxstrafe), ForceMode.Acceleration);
 
         // Sideways grip: bleed off lateral velocity so the boat stops drifting when input is released.
@@ -102,9 +207,9 @@ public class BoatControllerKB : MonoBehaviour
 
         // Cap horizontal speed and yaw rate so steering stays steady and predictable.
         Vector3 flatVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-        if (flatVel.sqrMagnitude > maxSpeed * maxSpeed)
+        if (flatVel.sqrMagnitude > speedLimit * speedLimit)
         {
-            flatVel = flatVel.normalized * maxSpeed;
+            flatVel = flatVel.normalized * speedLimit;
             rb.linearVelocity = new Vector3(flatVel.x, rb.linearVelocity.y, flatVel.z);
         }
 
