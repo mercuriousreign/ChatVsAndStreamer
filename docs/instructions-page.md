@@ -38,10 +38,11 @@ default TextMeshPro font may not include other symbols.
 
 The default text describes what the game does now:
 
-- **Streamer:** the goal, the keyboard controls (`W`/`S`, `A`/`D`, `Space`, `Shift`, `C` for chat
-  control), the red-sphere and map-edge rules, and how quiz gates work.
+- **Streamer:** the goal (collect 5 cubes), the keyboard controls (`W`/`S`, `A`/`D`, `Space`,
+  `Shift`, `C` for chat control), the red-sphere and map-edge rules, and how quiz gates work
+  (on-screen quiz, correct answer gives back 1 life up to the max, wrong costs 1).
 - **Chat:** the steering commands (`!power`, `!accel`, `!turn`), the `!vote` effects, and the quiz
-  vote (`!1` to `!4`, 10 seconds).
+  vote (`!1` to `!4`, 10 seconds, live poll on screen).
 
 Update the text when behavior changes. See `chat-control.md` and `quiz-door-voting.md` for the
 rules the text summarizes.

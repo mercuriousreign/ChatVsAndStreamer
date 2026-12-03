@@ -47,6 +47,8 @@ public class GenerateLevel : MonoBehaviour
     [Header("Cubes")]
     [Tooltip("Green cubes scattered in the dungeon. Collecting all of them wins. Cubes the dungeon places itself are removed and never score.")]
     public int cubesToScatter = 5;
+    [Tooltip("Collecting this many green cubes wins the round. At least this many cubes are placed.")]
+    public int cubesToWin = 5;
     [Tooltip("Seconds a collected cube takes to pop (grow, then shrink away) before it is removed.")]
     public float collectPopSeconds = 0.2f;
 
@@ -180,6 +182,7 @@ public class GenerateLevel : MonoBehaviour
             dungeon = null;
             ReleaseBoat(false);
             SpawnInArena();
+            toscore = Mathf.Min(toscore, cubesToWin);
             cubesTotal = toscore;
         }
 
@@ -670,7 +673,7 @@ public class GenerateLevel : MonoBehaviour
                 rockIndices.Add(r);
         }
 
-        int cubesToPlace = cubeIndex >= 0 ? cubesToScatter : 0;
+        int cubesToPlace = cubeIndex >= 0 ? Mathf.Max(cubesToScatter, cubesToWin) : 0;
         int enemiesToPlace = enemyPrefab != null ? enemiesToScatter : 0;
         int rocksToPlace = rockIndices.Count > 0 ? Mathf.FloorToInt(loop) + 1 : 0;
         int enemiesPlaced = 0;
@@ -707,9 +710,12 @@ public class GenerateLevel : MonoBehaviour
             }
         }
 
+        int cubesFit = toscore;
+        // The win target is cubesToWin even when more cubes were placed.
+        toscore = Mathf.Min(toscore, cubesToWin);
         cubesTotal = toscore;
         if (cubesToPlace > 0)
-            Debug.LogWarning("[GenerateLevel] Only " + toscore + " of " + cubesToScatter + " cubes fit on the open floor.");
+            Debug.LogWarning("[GenerateLevel] Only " + cubesFit + " of " + Mathf.Max(cubesToScatter, cubesToWin) + " cubes fit on the open floor.");
         if (enemiesToPlace > 0)
             Debug.LogWarning("[GenerateLevel] Only " + enemiesPlaced + " of " + enemiesToScatter + " red spheres fit on the open floor.");
         Debug.Log("[GenerateLevel] Scattered " + toscore + " cubes, " + enemiesPlaced + " red spheres, " + rocksPlaced + " rocks.");
@@ -953,6 +959,21 @@ public class GenerateLevel : MonoBehaviour
             gameOver = true;
             SceneManager.LoadScene("You Lose");
         }
+    }
+
+    // A correct quiz vote gives one life back, never above maxLives.
+    // Returns true when a life was gained, false when the lives were already full.
+    public bool QuizPassed()
+    {
+        if (gameOver || !isActiveAndEnabled || lives >= maxLives)
+            return false;
+
+        lives++;
+        WriteScore();
+        // The heart that was just regained is the one at index `lives - 1`.
+        if (lives - 1 >= 0 && lives - 1 < heartIcons.Count)
+            StartCoroutine(PopIcon(heartIcons[lives - 1]));
+        return true;
     }
 
     void PlayHitFeedback(Vector3 contact)

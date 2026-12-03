@@ -7,10 +7,10 @@ There is no timer. Nothing ends the round because time ran out.
 
 ## Win
 
-The player wins by collecting every green cube that `GenerateLevel` scatters.
+The player wins by collecting `cubesToWin` green cubes. The default is **5**.
 
-- At the start of a round, `GenerateLevel` places exactly `cubesToScatter` green cubes
-  (`CubePoints`) on open dungeon floor. The default is **5**.
+- At the start of a round, `GenerateLevel` places `cubesToScatter` green cubes (`CubePoints`) on
+  open dungeon floor, or `cubesToWin` if that is higher. The default for both is **5**.
 - Touching a scattered cube collects it. The remaining count drops by 1.
 - A collected cube pops: its colliders turn off at once, it grows to 140%, then shrinks to
   nothing over `collectPopSeconds` (default **0.2**), and is removed.
@@ -28,6 +28,7 @@ The cubes go only into the rooms that exist when the dungeon finishes loading (t
 
 If the open floor is too small for all the cubes, the game logs a warning
 (`Only N of M cubes fit on the open floor.`) and the win target is the number that did fit.
+Extra cubes beyond `cubesToWin` do not matter; the round ends at the target.
 When placing is done, the Console shows
 `[GenerateLevel] Scattered N cubes, N red spheres, N rocks.`
 
@@ -71,8 +72,8 @@ does not load a scene by itself. Only the lives rule applies.
 - **Rocks.** Hitting a rock does nothing to lives or score.
 - **Vote effects.** Timed boosts and slowdowns from polls (`BoatVoteEffect`) do not change lives
   or the win count.
-- **Quiz doors.** Opening a quiz door by a correct vote does not change lives or the win count.
-  Only a failed vote costs a life.
+- **Quiz doors.** Opening a quiz door by a correct vote does not change the win count. It gives
+  back 1 life, capped at `maxLives` (`GenerateLevel.QuizPassed()`). A failed vote costs 1 life.
 
 ## Which boat scripts handle hits
 
@@ -81,7 +82,7 @@ does not load a scene by itself. Only the lives rule applies.
 - `BoatControlJoyStick.cs`
 
 On a collision, each script calls `GenerateLevel.Collect()` for a green cube or
-`GenerateLevel.EnemyHit()` for a red sphere. `QuizDoor` calls `GenerateLevel.QuizFailed()`. A boat without one of these scripts cannot collect
+`GenerateLevel.EnemyHit()` for a red sphere. `QuizDoor` calls `GenerateLevel.QuizFailed()` or `GenerateLevel.QuizPassed()`. A boat without one of these scripts cannot collect
 cubes or lose lives.
 
 Only an **enabled** controller reports hits. Boat2 carries all three scripts but only
@@ -114,7 +115,8 @@ Set these on the `GenerateLevel` component in the Inspector:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `cubesToScatter` | 5 | Green cubes placed at the start of a round; the win target |
+| `cubesToScatter` | 5 | Green cubes placed at the start of a round (at least `cubesToWin` are placed) |
+| `cubesToWin` | 5 | Green cubes to collect to win; also the number of HUD diamonds |
 | `collectPopSeconds` | 0.2 | Length of the pop when a cube is collected |
 | `enemyPrefab` | `SphereEnemy` | Red sphere prefab; when set, the dungeon's random red spheres are removed |
 | `enemiesToScatter` | 8 | Red spheres placed at the start of a round |

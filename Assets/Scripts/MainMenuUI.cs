@@ -17,7 +17,7 @@ public class MainMenuUI : MonoBehaviour
 	[TextArea(4, 14)]
 	public string streamerInstructions =
 		"<b>Goal</b>\n" +
-		"Collect every green cube. The green diamonds (top-right) fill in as you collect them.\n\n" +
+		"Collect 5 green cubes to win. The green diamonds (top-right) fill in as you collect them.\n\n" +
 		"<b>Controls</b>\n" +
 		"<b>W / S</b>   drive forward / back\n" +
 		"<b>A / D</b>   turn and slide sideways\n" +
@@ -28,7 +28,8 @@ public class MainMenuUI : MonoBehaviour
 		"Red spheres cost a life. Your hearts are top-left. Lose them all and the run is over. " +
 		"Stay on the water; the edge of the map pushes you back.\n\n" +
 		"<b>Quiz gates</b>\n" +
-		"The boat holds at the gate while chat votes for 10 seconds. You can vote too with 1 - 9. " +
+		"The boat holds at the gate and a quiz pops up on screen. Chat votes for 10 seconds; you can vote too with 1 - 9. " +
+		"A correct answer gives back 1 life (never above 5) and opens the gate. " +
 		"A wrong, tied, or empty vote costs a life and the gate stays shut.";
 	[TextArea(4, 14)]
 	public string chatInstructions =
@@ -41,7 +42,7 @@ public class MainMenuUI : MonoBehaviour
 		"<b>!vote</b> fullsail, nimble, ghost, magnet, anchor, drunkwheel, enginecut, crosswind, barrelroll\n\n" +
 		"<b>Quiz gates</b>\n" +
 		"Vote with <b>!1</b> to <b>!4</b> within 10 seconds. Your first vote counts and the top answer wins. " +
-		"Wrong, tied, or no votes cost a life and the gate stays shut.";
+		"The poll fills live on screen. Correct: +1 life and the gate opens. Wrong, tied, or no votes: -1 life and the gate stays shut.";
 
 	GameObject menuRoot;
 	GameObject instructionsRoot;
