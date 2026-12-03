@@ -1,0 +1,28 @@
+---
+description: Standards for project documentation in the docs/ folder. Keep docs current with the code.
+globs: docs/**/*.md
+alwaysApply: false
+---
+
+# Documentation Standards
+
+See `AGENTS.md`, section 4.
+
+- Project docs live in `docs/` as Markdown.
+- When behavior changes, update the matching doc in the same change.
+- Describe how the game works now. No history, no plans, no "we used to".
+- Use backticks for file, class, scene, and field names.
+- Use tables for lists of values (for example, Inspector fields and defaults).
+- Keep each doc focused on one topic.
+
+Wrong:
+
+```markdown
+Originally the boat could not collect cubes. We fixed that last week.
+```
+
+Right:
+
+```markdown
+Boat2 (`BoatControllerKB`) collects green cubes (`CubePoints`) on contact.
+```

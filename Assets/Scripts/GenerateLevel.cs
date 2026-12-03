@@ -32,6 +32,16 @@ public class GenerateLevel : MonoBehaviour
     [Tooltip("Boat is put back at its spawn point if it falls this far below the dungeon.")]
     public float fallResetDepth = 30f;
 
+    [Header("Lives")]
+    [Tooltip("Lives the boat starts with. Each rock hit costs one life. Zero lives loads You Lose.")]
+    public int maxLives = 5;
+    [Tooltip("Seconds after a rock hit before another hit can cost a life, so one contact does not drain several lives.")]
+    public float rockHitCooldown = 1f;
+
+    int lives;
+    float nextRockHitTime;
+    bool gameOver;
+
     DungeonGenerator dungeon;
     bool boatPlaced;
     Vector3 boatSpawnPoint;
@@ -51,6 +61,8 @@ public class GenerateLevel : MonoBehaviour
     {
         if (spawned == null)
             spawned = new List<GameObject>();
+
+        lives = maxLives;
 
         if (boat == null)
             boat = FindBoatRigidbody();
@@ -368,7 +380,8 @@ public class GenerateLevel : MonoBehaviour
     public void addscore() {
         toscore--;
         WriteScore();
-        if (toscore <= 0) {
+        if (toscore <= 0 && !gameOver) {
+            gameOver = true;
             SceneManager.LoadScene("You Win");
         }
 
@@ -377,11 +390,28 @@ public class GenerateLevel : MonoBehaviour
     // A boat with several colliders can report the same cube more than once before Destroy lands.
     public void Collect(GameObject cube)
     {
-        if (!collected.Add(cube))
+        if (gameOver || !collected.Add(cube))
             return;
 
         Destroy(cube);
         addscore();
+    }
+
+    // Called by any boat that touches a rock. The cooldown stops one contact from costing several lives.
+    public void RockHit()
+    {
+        if (gameOver || Time.time < nextRockHitTime)
+            return;
+
+        nextRockHitTime = Time.time + rockHitCooldown;
+        lives--;
+        WriteScore();
+
+        if (lives <= 0)
+        {
+            gameOver = true;
+            SceneManager.LoadScene("You Lose");
+        }
     }
 
     public void SetVoteStatus(string label, float secondsRemaining)
@@ -401,7 +431,7 @@ public class GenerateLevel : MonoBehaviour
         if (scoring == null)
             return;
 
-        scoring.text = "Green cubes to get is " + toscore.ToString();
+        scoring.text = "Green cubes to get is " + toscore.ToString() + "\nLives: " + lives.ToString();
         if (!string.IsNullOrEmpty(voteStatus))
             scoring.text += "\n" + voteStatus;
     }

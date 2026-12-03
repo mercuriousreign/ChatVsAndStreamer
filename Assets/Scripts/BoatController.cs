@@ -64,6 +64,9 @@ public class BoatController : MonoBehaviour
         if (collision.gameObject.name.Contains("CubePoints")) {
             level.Collect(collision.gameObject);
         }
+        else if (collision.gameObject.name.Contains("SM_Rocks")) {
+            level.RockHit();
+        }
     }
 
 }

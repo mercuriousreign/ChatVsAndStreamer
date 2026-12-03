@@ -28,6 +28,25 @@ public class BoatControllerKB : MonoBehaviour
     }
 
     Vector2 moveInput;
+    GenerateLevel level;
+
+    void Start()
+    {
+        level = FindAnyObjectByType<GenerateLevel>();
+    }
+
+    // Green cubes score; rocks cost a life. Rock hits are rate-limited inside GenerateLevel.RockHit.
+    void OnCollisionEnter(Collision collision)
+    {
+        if (level == null)
+            return;
+
+        string hit = collision.gameObject.name;
+        if (hit.Contains("CubePoints"))
+            level.Collect(collision.gameObject);
+        else if (hit.Contains("SM_Rocks"))
+            level.RockHit();
+    }
 
     void Update()
     {

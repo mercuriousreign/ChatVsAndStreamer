@@ -1,0 +1,32 @@
+---
+description: The developer commits and pushes manually. Never run git write commands unless explicitly asked in the current message.
+alwaysApply: true
+---
+
+# Git Workflow
+
+The developer commits and pushes all changes by hand. See `AGENTS.md`, section 1.
+
+Never run these unless the developer explicitly asks in the current message:
+
+- `git commit`, `git push`, `git merge`, `git rebase`, `git reset`, `git revert`
+- `git tag`, `git stash`, `git cherry-pick`
+- `git branch` create, rename, or delete; `git remote` changes
+- `git add` or `git rm --cached` (staging)
+- `git checkout -- <file>`, `git restore`, `git clean` (discards local work)
+
+Read-only commands are fine: `git status`, `git diff`, `git log`, `git show`, `git branch`.
+
+When work is done, list the changed files and stop. Do not commit them.
+
+Wrong:
+
+```bash
+git add -A && git commit -m "Fix lives" && git push
+```
+
+Right:
+
+```text
+Changed: GenerateLevel.cs, BoatControllerKB.cs. Not committed. Ready for you to commit.
+```

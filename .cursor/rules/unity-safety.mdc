@@ -1,0 +1,31 @@
+---
+description: Safety rules for Unity scripts, scenes, prefabs, and meta files in this project. See AGENTS.md section 2.
+globs: Assets/**/*.cs,Assets/**/*.unity,Assets/**/*.prefab,Assets/**/*.meta,ProjectSettings/*.asset
+alwaysApply: false
+---
+
+# Unity Safety
+
+See `AGENTS.md`, section 2, for the full list.
+
+- Never delete an asset, scene, prefab, or `.meta` file without asking.
+- Every new asset needs a `.meta` file with a new, unique 32-character GUID.
+  Never copy a GUID from another file.
+- Do not rename a serialized field without checking which scenes and prefabs use it.
+  Renaming it silently resets Inspector values.
+- Hand-edited `.unity` and `.prefab` files: keep edits small, then check the block count and
+  that no references point at deleted objects.
+- Tell the developer to stop Play mode before saving a scene.
+- After C# changes, run `tools/compile-check.sh` and report its result.
+
+Wrong:
+
+```text
+Renamed field `maxaccel` to `maxAcceleration` (scene values will now reset).
+```
+
+Right:
+
+```text
+Added `maxstrafe` next to `maxaccel`. Existing scene values are unchanged.
+```
