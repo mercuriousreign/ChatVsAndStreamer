@@ -6,25 +6,38 @@ using NativeWebSocket;
 public class TwitchCommandReader : MonoBehaviour
 {
     [Header("Twitch Settings")]
-    [Tooltip("Your Twitch channel name in lowercase")]
+    [Tooltip("Your Twitch channel name in lowercase. TWITCH_CHANNEL in .env overrides this when set.")]
     public string channelName = "your_channel_name";
 
     private WebSocket websocket;
-
-    private StreamerBotMovement movementScript;
+    private StreamerBotListener listener;
 
     async void Start()
     {
-         channelName = System.Environment.GetEnvironmentVariable("TWITCH_CHANNEL");
+        listener = GetComponent<StreamerBotListener>();
+        if (listener == null)
+            listener = StreamerBotListener.Instance;
+        if (listener == null)
+        {
+            Debug.LogError("[TwitchCommandReader] Add StreamerBotListener on the same GameObject.");
+            return;
+        }
 
-        movementScript = GetComponent<StreamerBotMovement>();
-        // Connect to Twitch's secure WebSocket IRC server
+        string envChannel = Environment.GetEnvironmentVariable("TWITCH_CHANNEL");
+        if (!string.IsNullOrWhiteSpace(envChannel))
+            channelName = envChannel.Trim();
+
+        if (string.IsNullOrWhiteSpace(channelName) || channelName == "your_channel_name")
+        {
+            Debug.LogError("[TwitchCommandReader] Set channelName or TWITCH_CHANNEL.");
+            return;
+        }
+
         websocket = new WebSocket("wss://irc-ws.chat.twitch.tv:443");
 
         websocket.OnOpen += () =>
         {
             Debug.Log("Connected to Twitch IRC!");
-            // Anonymous read-only login requires no password or OAuth token
             string anonUser = "justinfan" + UnityEngine.Random.Range(10000, 99999);
             websocket.SendText("PASS SCHMOOPIIE");
             websocket.SendText($"NICK {anonUser}");
@@ -34,13 +47,9 @@ public class TwitchCommandReader : MonoBehaviour
         websocket.OnMessage += (bytes) =>
         {
             string rawMessage = Encoding.UTF8.GetString(bytes);
-
-            // Handle multiple IRC lines bundled in a single WebSocket packet
             string[] lines = rawMessage.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             foreach (string line in lines)
-            {
                 HandleRawIRC(line);
-            }
         };
 
         websocket.OnError += (e) => Debug.LogError("Twitch IRC Error: " + e);
@@ -51,7 +60,6 @@ public class TwitchCommandReader : MonoBehaviour
 
     void Update()
     {
-        // NativeWebSocket requires DispatchMessageQueue on non-WebGL platforms
 #if !UNITY_WEBGL || UNITY_EDITOR
         websocket?.DispatchMessageQueue();
 #endif
@@ -59,69 +67,42 @@ public class TwitchCommandReader : MonoBehaviour
 
     private void HandleRawIRC(string raw)
     {
-        // 1. Reply to Twitch's heartbeat PING so you stay connected
         if (raw.StartsWith("PING"))
         {
             websocket.SendText("PONG :tmi.twitch.tv");
             return;
         }
 
-        // 2. Filter for actual chat messages (PRIVMSG)
-        // Raw format: :username!username@username.tmi.twitch.tv PRIVMSG #channel :!command args
-        if (raw.Contains("PRIVMSG"))
-        {
-            int userEnd = raw.IndexOf('!');
-            string username = raw.Substring(1, userEnd - 1);
+        // :username!username@username.tmi.twitch.tv PRIVMSG #channel :!command args
+        if (!raw.Contains("PRIVMSG"))
+            return;
 
-            int msgStart = raw.IndexOf("PRIVMSG");
-            int textStart = raw.IndexOf(':', msgStart) + 1;
-            string message = raw.Substring(textStart).Trim();
+        int userEnd = raw.IndexOf('!');
+        if (userEnd <= 1)
+            return;
 
-            ProcessChatMessage(username, message);
-        }
+        string username = raw.Substring(1, userEnd - 1);
+        int msgStart = raw.IndexOf("PRIVMSG");
+        int textStart = raw.IndexOf(':', msgStart);
+        if (msgStart < 0 || textStart < 0 || textStart + 1 >= raw.Length)
+            return;
+
+        string message = raw.Substring(textStart + 1).Trim();
+        ProcessChatMessage(username, message);
     }
 
     private void ProcessChatMessage(string username, string message)
     {
-        // Only react to messages starting with '!'
-        if (!message.StartsWith("!")) return;
+        if (string.IsNullOrWhiteSpace(message) || !message.StartsWith("!"))
+            return;
 
-        string[] parts = message.Split(' ');
-        string command = parts[0].ToLower();
-        string argument = parts.Length > 1 ? parts[1] : "";
-
-        Debug.Log($"[Command] {username} made the player {argument}");
-        if (movementScript != null)
-        { movementScript.ParseUDPMessage(message); }
-
-            // Trigger your game logic here (already safely on Unity's Main Thread)
-            //switch (command)
-            //{
-            //    case "!jump":
-            //        Debug.Log($"[Command] {username} made the player jump!");
-            //        break;
-            //    case "!spawn":
-            //        Debug.Log($"[Command] {username} spawned: {argument}");
-            //        break;
-            //    case "!accel":
-            //        Debug.Log($"[Command] {username} spawned: {argument}");
-            //        if (movementScript != null)
-            //            movementScript.ParseUDPMessage(message);
-            //        break;
-            //    case "!turn":
-            //        Debug.Log($"[Command] {username} spawned: {argument}");
-            //        if (movementScript != null)
-            //            movementScript.ParseUDPMessage(message);
-            //        break;
-
-            //}
+        Debug.Log($"[TwitchCommandReader] {username}: {message}");
+        listener.ReceiveChat(message, "twitch:" + username);
     }
 
     private async void OnApplicationQuit()
     {
         if (websocket != null)
-        {
             await websocket.Close();
-        }
     }
 }

@@ -14,7 +14,7 @@ public class DiscordCommandReader : MonoBehaviour
     public string targetChannelId = "YOUR_CHANNEL_ID_HERE";
 
     private WebSocket websocket;
-    private StreamerBotMovement movementScript;
+    private StreamerBotListener listener;
     private Coroutine heartbeatCoroutine;
     private int? lastSequence = null;
 
@@ -53,10 +53,34 @@ public class DiscordCommandReader : MonoBehaviour
 
     async void Start()
     {
-        movementScript = GetComponent<StreamerBotMovement>();
+        listener = GetComponent<StreamerBotListener>();
+        if (listener == null)
+            listener = StreamerBotListener.Instance;
+        if (listener == null)
+        {
+            Debug.LogError("[DiscordCommandReader] Add StreamerBotListener on the same GameObject.");
+            return;
+        }
 
-        botToken = System.Environment.GetEnvironmentVariable("DISCORD_API");
-        targetChannelId = System.Environment.GetEnvironmentVariable("DISCORD_CHANNEL");
+        string envToken = System.Environment.GetEnvironmentVariable("DISCORD_API");
+        if (!string.IsNullOrWhiteSpace(envToken))
+            botToken = envToken.Trim();
+
+        string envChannel = System.Environment.GetEnvironmentVariable("DISCORD_CHANNEL");
+        if (!string.IsNullOrWhiteSpace(envChannel))
+            targetChannelId = envChannel.Trim();
+
+        if (string.IsNullOrWhiteSpace(botToken) || botToken == "YOUR_BOT_TOKEN_HERE")
+        {
+            Debug.LogError("[DiscordCommandReader] Set DISCORD_API.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(targetChannelId) || targetChannelId == "YOUR_CHANNEL_ID_HERE")
+        {
+            Debug.LogError("[DiscordCommandReader] Set DISCORD_CHANNEL.");
+            return;
+        }
 
         // Connect directly to Discord's WebSocket Gateway
         websocket = new WebSocket("wss://gateway.discord.gg/?v=10&encoding=json");
@@ -159,28 +183,11 @@ public class DiscordCommandReader : MonoBehaviour
 
     private void ProcessChatMessage(string username, string message)
     {
-        // Only react to messages starting with '!'
-        if (!message.StartsWith("!")) return;
+        if (string.IsNullOrWhiteSpace(message) || !message.StartsWith("!"))
+            return;
 
-        string[] parts = message.Split(' ');
-        string command = parts[0].ToLower();
-        string argument = parts.Length > 1 ? parts[1] : "";
-
-        // Trigger your exact same game logic on Unity's Main Thread
-        switch (command)
-        {
-            case "!jump":
-                Debug.Log($"[Discord Command] {username} made the player jump!");
-                break;
-            case "!spawn":
-                Debug.Log($"[Discord Command] {username} spawned: {argument}");
-                break;
-            case "!accel":
-                Debug.Log($"[Discord Command] {username} triggered accel: {argument}");
-                if (movementScript != null)
-                    movementScript.ParseUDPMessage(message);
-                break;
-        }
+        Debug.Log($"[DiscordCommandReader] {username}: {message}");
+        listener.ReceiveChat(message, "discord:" + username);
     }
 
     private async void OnApplicationQuit()

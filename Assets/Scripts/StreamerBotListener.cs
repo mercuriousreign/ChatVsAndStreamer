@@ -1,8 +1,5 @@
 ﻿using System;
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using TMPro;
 using UnityEngine;
 
@@ -21,12 +18,14 @@ public class StreamerBotListener : MonoBehaviour
 	private TextMeshProUGUI StreamerBotStatus;
 	[SerializeField]
 	private TextMeshProUGUI StreamerBotMSG;
-	private UdpClient udpClient;
-	private int port = 11000;
 	private StreamerBotMovement movementScript;
-	private readonly ConcurrentQueue<string> pendingMessages = new();
-	// Written by the UDP thread, shown on screen by Update (UI can only be changed on the main thread).
-	private volatile string lastUdpText;
+	private readonly ConcurrentQueue<PendingChat> pendingMessages = new();
+
+	struct PendingChat
+	{
+		public string message;
+		public string voter;
+	}
 
 	public QuizPrompt CurrentQuiz { get; private set; }
 	public event Action<QuizPrompt> QuizReceived;
@@ -50,21 +49,6 @@ public class StreamerBotListener : MonoBehaviour
 		movementScript = GetComponent<StreamerBotMovement>();
 		if (movementScript == null)
 			Debug.LogError("[StreamerBotListener] Add StreamerBotMovement on the same GameObject.");
-
-		try
-		{
-			udpClient = new UdpClient(port);
-			udpClient.BeginReceive(OnReceive, null);
-			Debug.Log($"[StreamerBotListener] Listening on UDP port {port} (Streamer.bot → this machine).");
-			if (StreamerBotStatus != null)
-				StreamerBotStatus.text = $"[StreamerBotListener] Listening on UDP port {port} (Streamer.bot → this machine).";
-		}
-		catch (SocketException e)
-		{
-			Debug.LogError($"[StreamerBotListener] Could not bind port {port}: {e.Message}. Another app may be using it.");
-			if (StreamerBotStatus != null)
-				StreamerBotStatus.text += $"[StreamerBotListener] Could not bind port {port}: {e.Message}. Another app may be using it.";
-		}
 	}
 
 	private void Update()
@@ -72,30 +56,55 @@ public class StreamerBotListener : MonoBehaviour
 		if (Instance != this)
 			return;
 
-		string udpText = lastUdpText;
-		if (udpText != null)
+		while (pendingMessages.TryDequeue(out PendingChat pending))
+			HandleChat(pending.message, pending.voter);
+	}
+
+	public void SetStatus(string text)
+	{
+		if (StreamerBotStatus != null)
+			StreamerBotStatus.text = text;
+	}
+
+	public void SetLastMessage(string text)
+	{
+		if (StreamerBotMSG != null)
+			StreamerBotMSG.text = text;
+	}
+
+	/// <summary>
+	/// Queue a chat line from Twitch, Discord, YouTube, UDP, or a test menu.
+	/// Safe to call from a background thread. The voter name is used for quiz votes.
+	/// </summary>
+	public void ReceiveChat(string message, string voter)
+	{
+		if (string.IsNullOrWhiteSpace(message))
+			return;
+
+		pendingMessages.Enqueue(new PendingChat
 		{
-			lastUdpText = null;
-			if (StreamerBotMSG != null)
-				StreamerBotMSG.text = udpText;
+			message = message,
+			voter = voter ?? ""
+		});
+	}
+
+	void HandleChat(string message, string sourceVoter)
+	{
+		if (TryParseAnswerVote(message, out int optionIndex, out string voter))
+		{
+			if (!string.IsNullOrWhiteSpace(sourceVoter))
+				voter = sourceVoter;
+			AnswerVoteReceived?.Invoke(optionIndex, voter);
+			return;
 		}
 
-		while (pendingMessages.TryDequeue(out string message))
-		{
-			if (TryParseAnswerVote(message, out int optionIndex, out string voter))
-			{
-				AnswerVoteReceived?.Invoke(optionIndex, voter);
-				continue;
-			}
+		if (movementScript != null)
+			movementScript.ParseUDPMessage(message);
 
-			if (movementScript != null)
-				movementScript.ParseUDPMessage(message);
+		ParseQuiz(message);
 
-			ParseQuiz(message);
-
-			if (message == "spawn_enemy")
-				Debug.Log("[StreamerBotListener] spawn_enemy (hook your spawn logic here).");
-		}
+		if (message == "spawn_enemy")
+			Debug.Log("[StreamerBotListener] spawn_enemy (hook your spawn logic here).");
 	}
 
 	/// <summary>
@@ -230,66 +239,32 @@ public class StreamerBotListener : MonoBehaviour
 
 	// Right-click the component in Play mode to feed a chat message through the same path as a UDP message.
 	[ContextMenu("Test chat: !power on")]
-	void TestPowerOn() { pendingMessages.Enqueue("!power on"); }
+	void TestPowerOn() { ReceiveChat("!power on", ""); }
 
 	[ContextMenu("Test chat: !power off")]
-	void TestPowerOff() { pendingMessages.Enqueue("!power off"); }
+	void TestPowerOff() { ReceiveChat("!power off", ""); }
 
 	[ContextMenu("Test chat: !accel 1")]
-	void TestAccelForward() { pendingMessages.Enqueue("!accel 1"); }
+	void TestAccelForward() { ReceiveChat("!accel 1", ""); }
 
 	[ContextMenu("Test chat: !accel 0")]
-	void TestAccelStop() { pendingMessages.Enqueue("!accel 0"); }
+	void TestAccelStop() { ReceiveChat("!accel 0", ""); }
 
 	[ContextMenu("Test chat: !turn 1 (right)")]
-	void TestTurnRight() { pendingMessages.Enqueue("!turn 1"); }
+	void TestTurnRight() { ReceiveChat("!turn 1", ""); }
 
 	[ContextMenu("Test chat: !turn 0.5 (straight)")]
-	void TestTurnStraight() { pendingMessages.Enqueue("!turn 0.5"); }
+	void TestTurnStraight() { ReceiveChat("!turn 0.5", ""); }
 
 	[ContextMenu("Test chat: !vote fullsail")]
-	void TestVoteFullSail() { pendingMessages.Enqueue("!vote fullsail"); }
+	void TestVoteFullSail() { ReceiveChat("!vote fullsail", ""); }
 
 	[ContextMenu("Test chat: !1 testviewer (quiz vote)")]
-	void TestQuizVote() { pendingMessages.Enqueue("!1 testviewer" + UnityEngine.Random.Range(0, 100000)); }
-
-	private void OnReceive(IAsyncResult res)
-	{
-		if (udpClient == null) return;
-
-		try
-		{
-			IPEndPoint remoteIp = new IPEndPoint(IPAddress.Any, port);
-			byte[] receivedBytes = udpClient.EndReceive(res, ref remoteIp);
-			string message = Encoding.UTF8.GetString(receivedBytes);
-			// This runs on a background thread: no Unity objects (like the UI text) may be touched here.
-			// Queue the message first so a later problem can never drop it. Update shows the text.
-			pendingMessages.Enqueue(message);
-			lastUdpText = $"[StreamerBotListener] UDP from {remoteIp}: {message}";
-			Debug.Log(lastUdpText);
-		}
-		catch (ObjectDisposedException)
-		{
-			return;
-		}
-		catch (Exception e)
-		{
-			Debug.LogWarning($"[StreamerBotListener] Receive error: {e.Message}");
-		}
-
-		try
-		{
-			udpClient.BeginReceive(OnReceive, null);
-		}
-		catch (ObjectDisposedException) { }
-	}
+	void TestQuizVote() { ReceiveChat("!1 testviewer" + UnityEngine.Random.Range(0, 100000), ""); }
 
 	void OnDestroy()
 	{
 		if (Instance == this)
 			Instance = null;
-
-		udpClient?.Close();
-		udpClient = null;
 	}
 }
