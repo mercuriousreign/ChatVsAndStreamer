@@ -4438,7 +4438,20 @@ MonoBehaviour:
   rb: {fileID: 1174609149}
   maxaccel: 40
   maxturn: 25
+  maxstrafe: 30
+  lateralGrip: 4
+  lockUpright: 1
+  maxSpeed: 16
+  waterDrag: 2.5
+  turnDamping: 6
+  maxTurnSpeed: 2.2
+  slipperyHull: 1
+  maxDepenetrationSpeed: 5
+  boostMultiplier: 2
+  boostSpeedMultiplier: 1.6
   power: 1
+  chatControl: 1
+  chatInputHoldSeconds: 0
   move: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   jump: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!1001 &1201424261
@@ -5332,6 +5345,8 @@ GameObject:
   - component: {fileID: 1252654062}
   - component: {fileID: 1252654065}
   - component: {fileID: 1252654064}
+  - component: {fileID: 1252654067}
+  - component: {fileID: 1252654068}
   - component: {fileID: 1252654066}
   m_Layer: 0
   m_Name: GameManager
@@ -5379,10 +5394,32 @@ MonoBehaviour:
   dropHeight: 2
   boatSpawnHeight: 0.5
   fallResetDepth: 30
-  enemyPrefab: {fileID: 4349624569028288394, guid: c8d377b226c3fdc499db3020ff84d4e6, type: 3}
+  keepBoatOnMap: 1
+  fallRecoverDrop: 6
+  launchRecoverHeight: 15
+  groundedSampleSeconds: 0.5
+  cubesToScatter: 5
+  cubesToWin: 5
+  collectPopSeconds: 0.2
   heartSprite: {fileID: 21300000, guid: 431c3625cc314e269ee3a9c1db95e6e5, type: 3}
   diamondSprite: {fileID: 21300000, guid: a6a218a89a37404288145891c8960a78, type: 3}
+  iconSize: 80
+  iconSpacing: 12
+  iconMargin: 24
+  faintIconAlpha: 0.25
+  showExitButton: 1
+  exitSceneName: MainMenu
+  exitButtonSize: {x: 150, y: 56}
+  enemyPrefab: {fileID: 4349624569028288394, guid: c8d377b226c3fdc499db3020ff84d4e6, type: 3}
+  enemiesToScatter: 8
+  maxLives: 5
+  enemyHitCooldown: 1
+  enemyHitSound: {fileID: 0}
   hitBurstMaterial: {fileID: 2100000, guid: 922f101dfbb0d3643bd28d7e068f19a3, type: 2}
+  hitFlashColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+  hitFlashSeconds: 0.3
+  testShortcuts: 1
+  testDoorDistance: 10
 --- !u!4 &1252654063
 Transform:
   m_ObjectHideFlags: 0
@@ -5405,7 +5442,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1252654061}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 679376926565c8542ada52e71173cfcc, type: 3}
   m_Name: 
@@ -5425,7 +5462,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1252654061}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f86cd8293cd45f44b9340169227c1e3, type: 3}
   m_Name: 
@@ -5439,13 +5476,40 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1252654061}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 40fb7e0df8b874d4db47fc0187033c17, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ActivateAllDisplays
   camOver: {fileID: 1728699689}
   mainCam: {fileID: 1874650597}
+--- !u!114 &1252654067
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1252654061}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08af4b230dba7ff439ee95b809e2e124, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TwitchCommandReader
+  channelName: 
+--- !u!114 &1252654068
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1252654061}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51591f0fa7e2334469716f415206b16b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DiscordCommandReader
+  botToken: 
+  targetChannelId: 
 --- !u!1 &1317979562
 GameObject:
   m_ObjectHideFlags: 0
@@ -6041,6 +6105,7 @@ MonoBehaviour:
   loaderLayer: 4
   usePrefabLoader: 0
   loader: {fileID: 0}
+  loaderTarget: {fileID: 0}
   dungeonFragments: []
   dungeonFragmentsAmount: 0
 --- !u!114 &1461963865
